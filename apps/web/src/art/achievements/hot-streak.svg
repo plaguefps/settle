@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M32 1Q40 10 40 18Q45 14 45 8Q59 22 57 40Q55 61 32 62Q9 61 7 40Q6 28 15 19Q15 26 20 27Q20 12 32 1Z" fill="#f58a1f"/>
+	<clipPath id="hot-streak-1">
+	<path d="M32 1Q40 10 40 18Q45 14 45 8Q59 22 57 40Q55 61 32 62Q9 61 7 40Q6 28 15 19Q15 26 20 27Q20 12 32 1Z"/>
+	</clipPath>
+	<g clip-path="url(#hot-streak-1)">
+	<path d="M44 6Q56 40 24 62H64V6Z" fill="#d9481c"/>
+	</g>
+	<path d="M32 1Q40 10 40 18Q45 14 45 8Q59 22 57 40Q55 61 32 62Q9 61 7 40Q6 28 15 19Q15 26 20 27Q20 12 32 1Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 14Q38 22 36 28Q44 27 46 20Q53 33 50 44Q46 57 32 57T13 43Q12 35 16 29Q20 34 25 32Q24 22 32 14Z" fill="#ffd24a"/>
+	<g transform="translate(32 42) rotate(-10) scale(1.05)">
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z" fill="#fff3d6"/>
+	<clipPath id="hot-streak-2">
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z"/>
+	</clipPath>
+	<g clip-path="url(#hot-streak-2)">
+	<path d="M11 -11V11H-11Q9 9 11 -11Z" fill="#dcc297"/>
+	</g>
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-7.1 -5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M3.3 5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M-7.1 5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M3.3 -5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M-7.1 0a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M3.3 0a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	</g>
+</svg>

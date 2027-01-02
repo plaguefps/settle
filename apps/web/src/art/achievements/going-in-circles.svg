@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M32 8L52.78 20L52.78 44L32 56L11.22 44L11.22 20Z" fill="#a6d86a"/>
+	<clipPath id="going-in-circles-1">
+	<path d="M32 8L52.78 20L52.78 44L32 56L11.22 44L11.22 20Z"/>
+	</clipPath>
+	<g clip-path="url(#going-in-circles-1)">
+	<path d="M50 8Q48 44 14 48L32 62L60 46V8Z" fill="#7cb746"/>
+	</g>
+	<path d="M32 8L52.78 20L52.78 44L32 56L11.22 44L11.22 20Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M35.83 8.21L50.69 16.79" fill="none" stroke="#2b1420" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M35.83 8.21L50.69 16.79" fill="none" stroke="#e8503f" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M54.52 23.42L54.52 40.58" fill="none" stroke="#2b1420" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M54.52 23.42L54.52 40.58" fill="none" stroke="#c93d2e" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50.69 47.21L35.83 55.79" fill="none" stroke="#2b1420" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50.69 47.21L35.83 55.79" fill="none" stroke="#c93d2e" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28.17 55.79L13.31 47.21" fill="none" stroke="#2b1420" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28.17 55.79L13.31 47.21" fill="none" stroke="#c93d2e" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M9.48 40.58L9.48 23.42" fill="none" stroke="#2b1420" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M9.48 40.58L9.48 23.42" fill="none" stroke="#e8503f" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M13.31 16.79L28.17 8.21" fill="none" stroke="#2b1420" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M13.31 16.79L28.17 8.21" fill="none" stroke="#e8503f" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(33 32) rotate(0) scale(1.05)">
+	<path d="M-5 6V12M5 6V12" fill="none" stroke="#2b1420" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-11 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z" fill="none" stroke="#2b1420" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-11 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z" fill="#2b1420"/>
+	<path d="M-6 -4a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="none" stroke="#2b1420" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-6 -4a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="#2b1420"/>
+	<path d="M0.5 -1a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" fill="none" stroke="#2b1420" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0.5 -1a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" fill="#2b1420"/>
+	<path d="M-6 3a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="none" stroke="#2b1420" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-6 3a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="#2b1420"/>
+	<path d="M-11 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z" fill="#ffffff"/>
+	<path d="M-11 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-6 -4a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="#ffffff"/>
+	<path d="M-6 -4a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0.5 -1a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" fill="#ffffff"/>
+	<path d="M0.5 -1a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-6 3a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="#ffffff"/>
+	<path d="M-6 3a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-9 5Q2 10 11 1Q10 8 3 9T-9 5Z" fill="#cdd2e0"/>
+	<path d="M-14 -5Q-8 -8 -6 -3Q-6 4 -10 4T-14 -5Z" fill="#4b3a48"/>
+	<path d="M-14 -5Q-8 -8 -6 -3Q-6 4 -10 4T-14 -5Z" fill="none" stroke="#2b1420" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-11.5 -2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z" fill="#ffffff"/>
+	</g>
+</svg>

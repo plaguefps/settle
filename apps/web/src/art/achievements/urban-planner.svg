@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M9 11H52V54H9Z" fill="#3f7fe6"/>
+	<clipPath id="urban-planner-1">
+	<path d="M9 11H52V54H9Z"/>
+	</clipPath>
+	<g clip-path="url(#urban-planner-1)">
+	<path d="M0 8H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 15H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 22H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 29H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 36H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 43H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 50H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 57H64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M8 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M15 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M22 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M29 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M36 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M43 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M57 0V64" fill="none" stroke="#5e97e8" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M9 11H52V54H9Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M20 47V22H24V26H28V22H32V26H36V22H40V47ZM27 47V40Q27 37 30 37T33 40V47M25 31V33M35 31V33" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M9 5h43a4 4 0 0 1 4 4v0a4 4 0 0 1 -4 4h-43a4 4 0 0 1 -4 -4v-0a4 4 0 0 1 4 -4Z" fill="#8fb9f5"/>
+	<clipPath id="urban-planner-2">
+	<path d="M9 5h43a4 4 0 0 1 4 4v0a4 4 0 0 1 -4 4h-43a4 4 0 0 1 -4 -4v-0a4 4 0 0 1 4 -4Z"/>
+	</clipPath>
+	<g clip-path="url(#urban-planner-2)">
+	<path d="M5 9.500H58V14H5Z" fill="#1f4ca3"/>
+	</g>
+	<path d="M9 5h43a4 4 0 0 1 4 4v0a4 4 0 0 1 -4 4h-43a4 4 0 0 1 -4 -4v-0a4 4 0 0 1 4 -4Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M9 51h43a4 4 0 0 1 4 4v0a4 4 0 0 1 -4 4h-43a4 4 0 0 1 -4 -4v-0a4 4 0 0 1 4 -4Z" fill="#8fb9f5"/>
+	<clipPath id="urban-planner-3">
+	<path d="M9 51h43a4 4 0 0 1 4 4v0a4 4 0 0 1 -4 4h-43a4 4 0 0 1 -4 -4v-0a4 4 0 0 1 4 -4Z"/>
+	</clipPath>
+	<g clip-path="url(#urban-planner-3)">
+	<path d="M5 55.500H58V60H5Z" fill="#1f4ca3"/>
+	</g>
+	<path d="M9 51h43a4 4 0 0 1 4 4v0a4 4 0 0 1 -4 4h-43a4 4 0 0 1 -4 -4v-0a4 4 0 0 1 4 -4Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(50 38) rotate(35) scale(1)">
+	<path d="M-4 -20H4V12L0 21L-4 12Z" fill="#ffd24a"/>
+	<clipPath id="urban-planner-4">
+	<path d="M-4 -20H4V12L0 21L-4 12Z"/>
+	</clipPath>
+	<g clip-path="url(#urban-planner-4)">
+	<path d="M0 -40H140V140H0Z" fill="#e79a22"/>
+	</g>
+	<path d="M-4 -20H4V12L0 21L-4 12Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-4 12H4L0 21Z" fill="#f6c08f"/>
+	<path d="M-1.500 17.500H1.500L0 21Z" fill="#2b1420"/>
+	<path d="M-4 12H4L0 21Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-4 -20H4V-14H-4Z" fill="#ff8fb0"/>
+	<path d="M-4 -20H4V-14H-4Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+</svg>

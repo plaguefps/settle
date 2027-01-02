@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<g transform="translate(20 33) rotate(0) scale(1.05)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="full-village-1">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-1)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#3f7fe6"/>
+	<clipPath id="full-village-2">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-2)">
+	<path d="M0 -40H140V140H0Z" fill="#1f4ca3"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="full-village-3">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-3)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(44 33) rotate(0) scale(1.05)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="full-village-4">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-4)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#3f7fe6"/>
+	<clipPath id="full-village-5">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-5)">
+	<path d="M0 -40H140V140H0Z" fill="#1f4ca3"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="full-village-6">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-6)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M4 54Q32 45 60 54Q50 61 32 61T4 54Z" fill="#6cb653"/>
+	<clipPath id="full-village-7">
+	<path d="M4 54Q32 45 60 54Q50 61 32 61T4 54Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-7)">
+	<path d="M20 62Q50 58 60 48V64Z" fill="#3f7a40"/>
+	</g>
+	<path d="M4 54Q32 45 60 54Q50 61 32 61T4 54Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(11 54) rotate(0) scale(0.92)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="full-village-8">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-8)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#e8503f"/>
+	<clipPath id="full-village-9">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-9)">
+	<path d="M0 -40H140V140H0Z" fill="#a22e22"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="full-village-10">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-10)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(53 54) rotate(0) scale(0.92)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="full-village-11">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-11)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#e8503f"/>
+	<clipPath id="full-village-12">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-12)">
+	<path d="M0 -40H140V140H0Z" fill="#a22e22"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="full-village-13">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-13)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(32 58) rotate(0) scale(1.2)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="full-village-14">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-14)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#e8503f"/>
+	<clipPath id="full-village-15">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-15)">
+	<path d="M0 -40H140V140H0Z" fill="#a22e22"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="full-village-16">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#full-village-16)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+</svg>

@@ -1,0 +1,1888 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			:root {
+				--pele-bg: var(--background, #fff);
+				--pele-fg: var(--foreground, #1c1c1c);
+				--pele-muted: var(--muted-foreground, #565656);
+				--pele-line: var(--muted-foreground, #565656);
+				--pele-surface: var(--card, #f5f5f5);
+				--pele-surface-alt: var(--secondary, #e8e8e8);
+				--pele-border: var(--muted-foreground, #565656);
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--pele-bg: var(--background, #1f1f1f);
+					--pele-fg: var(--foreground, #f5f5f5);
+					--pele-muted: var(--muted-foreground, #b5b5b5);
+					--pele-line: var(--muted-foreground, #b5b5b5);
+					--pele-surface: var(--card, #292929);
+					--pele-surface-alt: var(--secondary, #363636);
+					--pele-border: var(--muted-foreground, #b5b5b5);
+				}
+			}
+			:root {
+				color-scheme: light dark;
+			}
+			body {
+				font-family: var(--font-sans, system-ui);
+				color: var(--pele-fg);
+				margin: 0;
+			}
+			nav {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+			}
+			button {
+				font: inherit;
+				font-size: 12px;
+				padding: 8px 10px;
+				border: 1px solid var(--pele-border);
+				border-radius: var(--radius, 6px);
+				background: var(--pele-surface-alt);
+				color: var(--pele-fg);
+				cursor: pointer;
+			}
+			button[aria-selected="true"] {
+				background: var(--primary, #2463d4);
+				color: var(--primary-foreground, #fff);
+			}
+			p {
+				font-size: 13px;
+				line-height: 1.5;
+				color: var(--pele-muted);
+			}
+			.diagram {
+				height: 900px;
+				overflow: auto;
+			}
+			.diagram svg {
+				width: 100%;
+				height: 100% !important;
+				min-width: 340px;
+			}
+			footer {
+				font-size: 12px;
+				color: var(--pele-muted);
+				line-height: 1.5;
+			}
+			.diagram.wide svg {
+				width: 1614px;
+				max-width: none !important;
+				height: 1047px !important;
+			}
+			section[hidden] {
+				display: none;
+			}
+		</style>
+	</head>
+	<body>
+		<nav aria-label="Verified flows">
+			<button aria-selected="true" onclick="selectFlow(0)">Lobby to turns</button
+			><button aria-selected="false" onclick="selectFlow(1)">Resolve seven</button
+			><button aria-selected="false" onclick="selectFlow(2)">Trade</button
+			><button aria-selected="false" onclick="selectFlow(3)">Development cards</button
+			><button aria-selected="false" onclick="selectFlow(4)">Room commands</button>
+		</nav>
+		<section id="p0">
+			<p>
+				The room finishes each event before the next: it applies the engine step, draws any pending
+				deck or dice with its own entropy, then saves and sends each seat its view. The final
+				placement starts the game in the same event. Paid actions require a roll; a winning Knight
+				can finish the game before rolling.
+			</p>
+			<div class="diagram">
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="pele pele-state"
+					viewBox="0 0 574 901"
+					width="574"
+					height="901"
+					style="
+						max-width: 100%;
+						height: auto;
+						--_bg: var(--pele-bg, #fff);
+						--_fg: var(--pele-fg, #1f1f1f);
+						--_m: var(--pele-muted, #6e6e6e);
+						--_l: var(--pele-line, #1f1f1f);
+						--_s: var(--pele-surface, #f3f3f3);
+						--_a: var(--pele-surface-alt, #e6e6e6);
+						--_b: var(--pele-border, #8a8a8a);
+						--_c: var(--pele-accent, #5b7bd5);
+						color: var(--_fg);
+						--_tw: var(--pele-title-weight, bold);
+						--_fm: var(--pele-font-mono, monospace);
+						font: 16px sans-serif;
+						letter-spacing: normal;
+						word-spacing: normal;
+						text-transform: none;
+						direction: ltr;
+						font-family: var(--pele-font, sans-serif);
+					"
+					fill="var(--_fg)"
+					role="graphics-document document"
+					aria-roledescription="state"
+				>
+					<style>
+						.pele {
+							--pele-bg: var(--background, #fff);
+							--pele-fg: var(--foreground, #1c1c1c);
+							--pele-muted: var(--muted-foreground, #565656);
+							--pele-line: var(--muted-foreground, #565656);
+							--pele-surface: var(--card, #f5f5f5);
+							--pele-surface-alt: var(--secondary, #e8e8e8);
+							--pele-border: var(--muted-foreground, #565656);
+						}
+						@media (prefers-color-scheme: dark) {
+							.pele {
+								--pele-bg: var(--background, #1f1f1f);
+								--pele-fg: var(--foreground, #f5f5f5);
+								--pele-muted: var(--muted-foreground, #b5b5b5);
+								--pele-line: var(--muted-foreground, #b5b5b5);
+								--pele-surface: var(--card, #292929);
+								--pele-surface-alt: var(--secondary, #363636);
+								--pele-border: var(--muted-foreground, #b5b5b5);
+							}
+						}
+						.pele {
+							background: var(--pele-bg);
+						}
+					</style>
+					<text
+						class="pele-title"
+						font-weight="var(--_tw)"
+						text-anchor="middle"
+						xml:space="preserve"><tspan x="287" y="25.6">From lobby to normal turns</tspan></text>
+					<g transform="translate(0,36)">
+						<g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round">
+							<g class="pele-edge pele-transition" data-id="edge0">
+								<path d="M314.08,22L314.08,59" />
+								<path
+									class="pele-marker"
+									d="M314.08,66L310.72,58L317.44,58Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge1">
+								<path d="M314.08,110L314.08,187" />
+								<path
+									class="pele-marker"
+									d="M314.08,194L310.72,186L317.44,186Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge2">
+								<path d="M314.08,256L314.08,318" />
+								<path
+									class="pele-marker"
+									d="M314.08,325L310.72,317L317.44,317Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge3">
+								<path d="M314.08,387L314.08,449" />
+								<path
+									class="pele-marker"
+									d="M314.08,456L310.72,448L317.44,448Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge4">
+								<path
+									d="M268.71,500L268.71,510.83C268.71,515.31 95.69,520.27 95.69,524.75L95.69,744C95.69,772 284.47,772 284.47,800L284.47,806"
+								/>
+								<path
+									class="pele-marker"
+									d="M284.47,813L281.11,805L287.83,805Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge5">
+								<path d="M314.08,500L314.08,562" />
+								<path
+									class="pele-marker"
+									d="M314.08,569L310.72,561L317.44,561Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge6">
+								<path
+									d="M314.08,631L314.08,674.5C314.08,681.44 374.52,681.44 374.52,688.38L374.52,693"
+								/>
+								<path
+									class="pele-marker"
+									d="M374.52,700L371.16,692L377.88,692Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge7">
+								<path
+									d="M405.66,744L405.66,787.5C405.66,794.44 300.47,794.44 300.47,801.38L300.47,806"
+								/>
+								<path
+									class="pele-marker"
+									d="M300.47,813L297.11,805L303.83,805Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge8">
+								<path
+									d="M436.8,700L436.8,687C436.8,659 505.25,659 505.25,631L505.25,524.75C505.25,519.89 359.44,516.3 359.44,511.44L359.44,507"
+								/>
+								<path
+									class="pele-marker"
+									d="M359.44,500L362.8,508L356.08,508Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+						</g>
+						<g class="pele-edge-labels" font-size="14">
+							<g class="pele-edge-label" data-id="edge1">
+								<rect x="211.64" y="130.5" width="204.87" height="36" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="314.08" y="144.4">the host starts with three or four</tspan><tspan x="314.08" y="162.4">seats</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge2">
+								<rect x="234.59" y="276.5" width="158.98" height="21" rx="3" fill="var(--_bg)" />
+								<text x="314.08" y="291.9" text-anchor="middle">you place the next piece</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge3">
+								<rect x="217.87" y="407.5" width="192.41" height="21" rx="3" fill="var(--_bg)" />
+								<text x="314.08" y="422.9" text-anchor="middle">the room draws before saving</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge4">
+								<rect x="10" y="589.5" width="171.38" height="21" rx="3" fill="var(--_bg)" />
+								<text x="95.69" y="604.9" text-anchor="middle">your score reaches victory</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge5">
+								<rect x="261.06" y="520.5" width="106.04" height="21" rx="3" fill="var(--_bg)" />
+								<text x="314.08" y="535.9" text-anchor="middle">you roll the dice</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge6">
+								<rect x="217.87" y="651.5" width="192.41" height="21" rx="3" fill="var(--_bg)" />
+								<text x="314.08" y="666.9" text-anchor="middle">the room draws before saving</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge7">
+								<rect x="319.97" y="764.5" width="171.38" height="21" rx="3" fill="var(--_bg)" />
+								<text x="405.66" y="779.9" text-anchor="middle">your score reaches victory</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge8">
+								<rect x="446.77" y="589.5" width="116.95" height="21" rx="3" fill="var(--_bg)" />
+								<text x="505.25" y="604.9" text-anchor="middle">you end your turn</text>
+							</g>
+						</g>
+						<g class="pele-nodes">
+							<g class="pele-node pele-state" data-id="s0" transform="translate(314.08,88)">
+								<rect
+									x="-85.82"
+									y="-22"
+									width="171.63"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Seats join the lobby
+								</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s1" transform="translate(314.08,225)">
+								<rect
+									x="-94.7"
+									y="-31"
+									width="189.41"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Place settlements and</tspan><tspan x="0" y="16.1">roads</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s2" transform="translate(314.08,356)">
+								<rect
+									x="-108.48"
+									y="-31"
+									width="216.96"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Final placement: the room</tspan><tspan x="0" y="16.1">shuffles the deck</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s3" transform="translate(314.08,478)">
+								<rect
+									x="-97.37"
+									y="-22"
+									width="194.74"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Your turn before rolling
+								</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s4" transform="translate(292.47,835)">
+								<rect
+									x="-54.68"
+									y="-22"
+									width="109.36"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">Game won</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s5" transform="translate(314.08,600)">
+								<rect
+									x="-102.7"
+									y="-31"
+									width="205.39"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Roll: the room draws the</tspan><tspan x="0" y="16.1">dice</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s6" transform="translate(405.66,722)">
+								<rect
+									x="-83.14"
+									y="-22"
+									width="166.29"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Build, buy, or trade
+								</text>
+							</g>
+							<g
+								class="pele-node pele-state-start"
+								data-id="root_start"
+								transform="translate(314.08,15)"
+							>
+								<circle r="7" fill="var(--_l)" />
+							</g>
+						</g>
+					</g>
+				</svg>
+			</div>
+		</section>
+		<section id="p1" hidden>
+			<p>
+				Every owing seat discards at once, in any order; after the last discard, move the robber,
+				choose a victim, and draw one card. When a friendly robber has no open hex, the turn resumes
+				at once. The engine also keeps a failed-draw retry with the victim locked; the room never
+				takes it, because it settles every draw inside the same event.
+			</p>
+			<div class="diagram">
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="pele pele-state"
+					viewBox="0 0 824 653"
+					width="824"
+					height="653"
+					style="
+						max-width: 100%;
+						height: auto;
+						--_bg: var(--pele-bg, #fff);
+						--_fg: var(--pele-fg, #1f1f1f);
+						--_m: var(--pele-muted, #6e6e6e);
+						--_l: var(--pele-line, #1f1f1f);
+						--_s: var(--pele-surface, #f3f3f3);
+						--_a: var(--pele-surface-alt, #e6e6e6);
+						--_b: var(--pele-border, #8a8a8a);
+						--_c: var(--pele-accent, #5b7bd5);
+						color: var(--_fg);
+						--_tw: var(--pele-title-weight, bold);
+						--_fm: var(--pele-font-mono, monospace);
+						font: 16px sans-serif;
+						letter-spacing: normal;
+						word-spacing: normal;
+						text-transform: none;
+						direction: ltr;
+						font-family: var(--pele-font, sans-serif);
+					"
+					fill="var(--_fg)"
+					role="graphics-document document"
+					aria-roledescription="state"
+				>
+					<style>
+						.pele {
+							--pele-bg: var(--background, #fff);
+							--pele-fg: var(--foreground, #1c1c1c);
+							--pele-muted: var(--muted-foreground, #565656);
+							--pele-line: var(--muted-foreground, #565656);
+							--pele-surface: var(--card, #f5f5f5);
+							--pele-surface-alt: var(--secondary, #e8e8e8);
+							--pele-border: var(--muted-foreground, #565656);
+						}
+						@media (prefers-color-scheme: dark) {
+							.pele {
+								--pele-bg: var(--background, #1f1f1f);
+								--pele-fg: var(--foreground, #f5f5f5);
+								--pele-muted: var(--muted-foreground, #b5b5b5);
+								--pele-line: var(--muted-foreground, #b5b5b5);
+								--pele-surface: var(--card, #292929);
+								--pele-surface-alt: var(--secondary, #363636);
+								--pele-border: var(--muted-foreground, #b5b5b5);
+							}
+						}
+						.pele {
+							background: var(--pele-bg);
+						}
+					</style>
+					<text
+						class="pele-title"
+						font-weight="var(--_tw)"
+						text-anchor="middle"
+						xml:space="preserve"><tspan x="412" y="25.6">Resolve a seven</tspan></text>
+					<g transform="translate(0,36)">
+						<g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round">
+							<g class="pele-edge pele-transition" data-id="edge0">
+								<path d="M249.08,22L249.08,59" />
+								<path
+									class="pele-marker"
+									d="M249.08,66L245.72,58L252.44,58Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge1">
+								<path d="M302.44,128C302.44,135.83 477.4,138.67 477.4,146.5L477.4,190" />
+								<path
+									class="pele-marker"
+									d="M477.4,197L474.04,189L480.76,189Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge2">
+								<path
+									d="M195.71,128C195.71,162.5 107.79,162.5 107.79,197L107.79,481C107.79,516.5 266.19,516.5 266.19,552L266.19,558"
+								/>
+								<path
+									class="pele-marker"
+									d="M266.19,565L262.83,557L269.55,557Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge3">
+								<path d="M448.87,241C448.87,253.38 293.77,253.38 293.77,265.75L293.77,558" />
+								<path
+									class="pele-marker"
+									d="M293.77,565L290.41,557L297.13,557Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge4">
+								<path d="M464.87,241L464.87,310" />
+								<path
+									class="pele-marker"
+									d="M464.87,317L461.51,309L468.23,309Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge5">
+								<path
+									d="M499.64,241C499.64,253.38 667.49,253.38 667.49,265.75L667.49,368C667.49,396 607.66,396 607.66,424L607.66,430"
+								/>
+								<path
+									class="pele-marker"
+									d="M607.66,437L604.3,429L611.02,429Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge6">
+								<path
+									d="M464.87,361L464.87,411.5C464.87,418.44 562.3,418.44 562.3,425.38L562.3,430"
+								/>
+								<path
+									class="pele-marker"
+									d="M562.3,437L558.94,429L565.66,429Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge7">
+								<path
+									d="M562.3,481L562.3,490.63C562.3,494.59 407.76,499.04 407.76,503L407.76,543C407.76,548.63 321.35,548.63 321.35,554.25L321.35,558"
+								/>
+								<path
+									class="pele-marker"
+									d="M321.35,565L317.99,557L324.71,557Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge8">
+								<path d="M584.98,481L584.98,558" />
+								<path
+									class="pele-marker"
+									d="M584.98,565L581.62,557L588.34,557Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge9">
+								<path
+									d="M732.02,565L732.02,503C732.02,498.93 607.66,495.82 607.66,491.75L607.66,488"
+								/>
+								<path
+									class="pele-marker"
+									d="M607.66,481L611.02,489L604.3,489Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+						</g>
+						<g class="pele-edge-labels" font-size="14">
+							<g class="pele-edge-label" data-id="edge1">
+								<rect x="374.19" y="148.5" width="206.42" height="21" rx="3" fill="var(--_bg)" />
+								<text x="477.4" y="163.9" text-anchor="middle">
+									the last owing seat discards half
+								</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge2">
+								<rect x="10" y="312" width="195.57" height="54" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="107.79" y="325.9">the last owing seat discards</tspan><tspan x="107.79" y="343.9">half, and no hex is open to the</tspan><tspan x="107.79" y="361.9">robber</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge3">
+								<rect x="225.57" y="328.5" width="136.39" height="21" rx="3" fill="var(--_bg)" />
+								<text x="293.77" y="343.9" text-anchor="middle">you move the robber</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge4">
+								<rect x="396.67" y="261.5" width="136.39" height="21" rx="3" fill="var(--_bg)" />
+								<text x="464.87" y="276.9" text-anchor="middle">you move the robber</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge5">
+								<rect x="567.77" y="321" width="199.42" height="36" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="667.49" y="334.9">you move the robber to its only</tspan><tspan x="667.49" y="352.9">victim</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge6">
+								<rect x="399.4" y="388.5" width="130.93" height="21" rx="3" fill="var(--_bg)" />
+								<text x="464.87" y="403.9" text-anchor="middle">you choose a victim</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge7">
+								<rect x="303.77" y="505" width="207.98" height="36" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="407.76" y="518.9">the matching draw transfers one</tspan><tspan x="407.76" y="536.9">card</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge8">
+								<rect x="539.75" y="512.5" width="90.47" height="21" rx="3" fill="var(--_bg)" />
+								<text x="584.98" y="527.9" text-anchor="middle">the draw fails</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge9">
+								<rect x="650.22" y="512.5" width="163.6" height="21" rx="3" fill="var(--_bg)" />
+								<text x="732.02" y="527.9" text-anchor="middle">you retry the same victim</text>
+							</g>
+						</g>
+						<g class="pele-nodes">
+							<g class="pele-node pele-state" data-id="s0" transform="translate(249.08,97)">
+								<rect
+									x="-105.37"
+									y="-31"
+									width="210.74"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Owing seats discard, any</tspan><tspan x="0" y="16.1">order</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s1" transform="translate(477.4,219)">
+								<rect
+									x="-74.25"
+									y="-22"
+									width="148.5"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">Move the robber</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s2" transform="translate(293.77,587)">
+								<rect
+									x="-79.58"
+									y="-22"
+									width="159.15"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">Resume your turn</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s3" transform="translate(464.87,339)">
+								<rect
+									x="-72.9"
+									y="-22"
+									width="145.81"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">Choose a victim</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s4" transform="translate(584.98,459)">
+								<rect
+									x="-74.68"
+									y="-22"
+									width="149.36"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">Draw a resource</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s5" transform="translate(679.06,587)">
+								<rect
+									x="-106.24"
+									y="-22"
+									width="212.48"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Draw failed; victim locked
+								</text>
+							</g>
+							<g
+								class="pele-node pele-state-start"
+								data-id="root_start"
+								transform="translate(249.08,15)"
+							>
+								<circle r="7" fill="var(--_l)" />
+							</g>
+						</g>
+					</g>
+				</svg>
+			</div>
+		</section>
+		<section id="p2" hidden>
+			<p>
+				Only the recipient accepts or counters. A counter swaps the participants. Hands change
+				together on acceptance.
+			</p>
+			<div class="diagram">
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="pele pele-state"
+					viewBox="0 0 754 572"
+					width="754"
+					height="572"
+					style="
+						max-width: 100%;
+						height: auto;
+						--_bg: var(--pele-bg, #fff);
+						--_fg: var(--pele-fg, #1f1f1f);
+						--_m: var(--pele-muted, #6e6e6e);
+						--_l: var(--pele-line, #1f1f1f);
+						--_s: var(--pele-surface, #f3f3f3);
+						--_a: var(--pele-surface-alt, #e6e6e6);
+						--_b: var(--pele-border, #8a8a8a);
+						--_c: var(--pele-accent, #5b7bd5);
+						color: var(--_fg);
+						--_tw: var(--pele-title-weight, bold);
+						--_fm: var(--pele-font-mono, monospace);
+						font: 16px sans-serif;
+						letter-spacing: normal;
+						word-spacing: normal;
+						text-transform: none;
+						direction: ltr;
+						font-family: var(--pele-font, sans-serif);
+					"
+					fill="var(--_fg)"
+					role="graphics-document document"
+					aria-roledescription="state"
+				>
+					<style>
+						.pele {
+							--pele-bg: var(--background, #fff);
+							--pele-fg: var(--foreground, #1c1c1c);
+							--pele-muted: var(--muted-foreground, #565656);
+							--pele-line: var(--muted-foreground, #565656);
+							--pele-surface: var(--card, #f5f5f5);
+							--pele-surface-alt: var(--secondary, #e8e8e8);
+							--pele-border: var(--muted-foreground, #565656);
+						}
+						@media (prefers-color-scheme: dark) {
+							.pele {
+								--pele-bg: var(--background, #1f1f1f);
+								--pele-fg: var(--foreground, #f5f5f5);
+								--pele-muted: var(--muted-foreground, #b5b5b5);
+								--pele-line: var(--muted-foreground, #b5b5b5);
+								--pele-surface: var(--card, #292929);
+								--pele-surface-alt: var(--secondary, #363636);
+								--pele-border: var(--muted-foreground, #b5b5b5);
+							}
+						}
+						.pele {
+							background: var(--pele-bg);
+						}
+					</style>
+					<text
+						class="pele-title"
+						font-weight="var(--_tw)"
+						text-anchor="middle"
+						xml:space="preserve"><tspan x="377" y="25.6">Trade with another seat</tspan></text>
+					<g transform="translate(0,36)">
+						<g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round">
+							<g class="pele-edge pele-transition" data-id="edge0">
+								<path d="M466.16,22L466.16,59" />
+								<path
+									class="pele-marker"
+									d="M466.16,66L462.8,58L469.52,58Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge1">
+								<path d="M427.47,110C427.47,119.25 336.57,119.25 336.57,128.5L336.57,172" />
+								<path
+									class="pele-marker"
+									d="M336.57,179L333.21,171L339.93,171Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge2">
+								<path d="M504.86,110C504.86,144.5 624,144.5 624,179L624,303" />
+								<path
+									class="pele-marker"
+									d="M624,310L620.64,302L627.36,302Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge3">
+								<path d="M284.32,241L284.32,254C284.32,282 112.58,282 112.58,310L112.58,458.5" />
+								<path
+									class="pele-marker"
+									d="M112.58,465.5L109.22,457.5L115.94,457.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge4">
+								<path d="M300.32,241L300.32,458.5" />
+								<path
+									class="pele-marker"
+									d="M300.32,465.5L296.96,457.5L303.68,457.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge5">
+								<path
+									d="M376.82,241L376.82,250.63C376.82,256.81 381.24,256.81 381.24,263L381.24,288C381.24,291.65 519.8,295.6 519.8,299.25L519.8,303"
+								/>
+								<path
+									class="pele-marker"
+									d="M519.8,310L516.44,302L523.16,302Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge6">
+								<path
+									d="M519.8,354C519.8,363.25 472.19,363.25 472.19,372.5L472.19,397.5C472.19,414.86 417.72,425.5 328.83,425.5C239.95,425.5 185.47,435.76 185.47,452.5L185.47,458.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M185.47,465.5L182.11,457.5L188.83,457.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge7">
+								<path
+									d="M604.33,354C604.33,363.25 651.93,363.25 651.93,372.5L651.93,397.5C651.93,422.3 603.35,437.5 524.07,437.5C444.8,437.5 396.21,443.49 396.21,453.25L396.21,458.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M396.21,465.5L392.85,457.5L399.57,457.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge8">
+								<path
+									d="M543.08,310L543.08,263C543.08,259.63 392.82,255.12 392.82,251.75L392.82,248"
+								/>
+								<path
+									class="pele-marker"
+									d="M392.82,241L396.18,249L389.46,249Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+						</g>
+						<g class="pele-edge-labels" font-size="14">
+							<g class="pele-edge-label" data-id="edge1">
+								<rect x="239.97" y="130.5" width="193.21" height="21" rx="3" fill="var(--_bg)" />
+								<text x="336.57" y="145.9" text-anchor="middle">
+									a participant proposes a trade
+								</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge2">
+								<rect x="527.4" y="199.5" width="193.21" height="21" rx="3" fill="var(--_bg)" />
+								<text x="624" y="214.9" text-anchor="middle">a participant proposes a trade</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge3">
+								<rect x="44.39" y="321.5" width="136.39" height="21" rx="3" fill="var(--_bg)" />
+								<text x="112.58" y="336.9" text-anchor="middle">the recipient accepts</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge4">
+								<rect x="208.78" y="321.5" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="300.32" y="336.9" text-anchor="middle">
+									a participant closes the offer
+								</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge5">
+								<rect x="310.32" y="265" width="141.84" height="21" rx="3" fill="var(--_bg)" />
+								<text x="381.24" y="280.4" text-anchor="middle">the recipient counters</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge6">
+								<rect x="404" y="374.5" width="136.39" height="21" rx="3" fill="var(--_bg)" />
+								<text x="472.19" y="389.9" text-anchor="middle">the recipient accepts</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge7">
+								<rect x="560.39" y="374.5" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="651.93" y="389.9" text-anchor="middle">
+									a participant closes the offer
+								</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge8">
+								<rect x="472.16" y="265" width="141.84" height="21" rx="3" fill="var(--_bg)" />
+								<text x="543.08" y="280.4" text-anchor="middle">the recipient counters</text>
+							</g>
+						</g>
+						<g class="pele-nodes">
+							<g class="pele-node pele-state" data-id="s0" transform="translate(466.16,88)">
+								<rect
+									x="-90.7"
+									y="-22"
+									width="181.39"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Your turn after rolling
+								</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s1" transform="translate(336.57,210)">
+								<rect
+									x="-104.04"
+									y="-31"
+									width="208.08"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">The other seat considers</tspan><tspan x="0" y="16.1">your offer</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s2" transform="translate(562.06,332)">
+								<rect
+									x="-94.26"
+									y="-22"
+									width="188.53"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									You consider the offer
+								</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s3" transform="translate(122.74,487.5)">
+								<rect
+									x="-114.74"
+									y="-22"
+									width="229.47"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Both hands update together
+								</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s4" transform="translate(362.84,496.5)">
+								<rect
+									x="-85.37"
+									y="-31"
+									width="170.74"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Offer closed; hands</tspan><tspan x="0" y="16.1">unchanged</tspan></text>
+							</g>
+							<g
+								class="pele-node pele-state-start"
+								data-id="root_start"
+								transform="translate(466.16,15)"
+							>
+								<circle r="7" fill="var(--_l)" />
+							</g>
+						</g>
+					</g>
+				</svg>
+			</div>
+		</section>
+		<section id="p3" hidden>
+			<p>
+				Scroll across this chart to follow all branches. Play one ready action card per turn. Its
+				effect and a dice roll preserve that allowance; newly bought cards wait for a later turn.
+			</p>
+			<div class="diagram wide">
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="pele pele-state"
+					viewBox="0 0 1614 1047"
+					width="1614"
+					height="1047"
+					style="
+						max-width: 100%;
+						height: auto;
+						--_bg: var(--pele-bg, #fff);
+						--_fg: var(--pele-fg, #1f1f1f);
+						--_m: var(--pele-muted, #6e6e6e);
+						--_l: var(--pele-line, #1f1f1f);
+						--_s: var(--pele-surface, #f3f3f3);
+						--_a: var(--pele-surface-alt, #e6e6e6);
+						--_b: var(--pele-border, #8a8a8a);
+						--_c: var(--pele-accent, #5b7bd5);
+						color: var(--_fg);
+						--_tw: var(--pele-title-weight, bold);
+						--_fm: var(--pele-font-mono, monospace);
+						font: 16px sans-serif;
+						letter-spacing: normal;
+						word-spacing: normal;
+						text-transform: none;
+						direction: ltr;
+						font-family: var(--pele-font, sans-serif);
+					"
+					fill="var(--_fg)"
+					role="graphics-document document"
+					aria-roledescription="state"
+				>
+					<style>
+						.pele {
+							--pele-bg: var(--background, #fff);
+							--pele-fg: var(--foreground, #1c1c1c);
+							--pele-muted: var(--muted-foreground, #565656);
+							--pele-line: var(--muted-foreground, #565656);
+							--pele-surface: var(--card, #f5f5f5);
+							--pele-surface-alt: var(--secondary, #e8e8e8);
+							--pele-border: var(--muted-foreground, #565656);
+						}
+						@media (prefers-color-scheme: dark) {
+							.pele {
+								--pele-bg: var(--background, #1f1f1f);
+								--pele-fg: var(--foreground, #f5f5f5);
+								--pele-muted: var(--muted-foreground, #b5b5b5);
+								--pele-line: var(--muted-foreground, #b5b5b5);
+								--pele-surface: var(--card, #292929);
+								--pele-surface-alt: var(--secondary, #363636);
+								--pele-border: var(--muted-foreground, #b5b5b5);
+							}
+						}
+						.pele {
+							background: var(--pele-bg);
+						}
+					</style>
+					<text
+						class="pele-title"
+						font-weight="var(--_tw)"
+						text-anchor="middle"
+						xml:space="preserve"><tspan x="807" y="25.6">Play a development card</tspan></text>
+					<g transform="translate(0,36)">
+						<g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round">
+							<g class="pele-edge pele-transition" data-id="edge0">
+								<path d="M720.32,22L720.32,59" />
+								<path
+									class="pele-marker"
+									d="M720.32,66L716.96,58L723.68,58Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge1">
+								<path
+									d="M660.58,128L660.58,141C660.58,176.5 310.23,176.5 310.23,212L310.23,385.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M310.23,392.5L306.87,384.5L313.59,384.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge2">
+								<path
+									d="M644.58,128L644.58,141C644.58,176.5 101.54,176.5 101.54,212L101.54,585.5C101.54,613.5 146.8,613.5 146.8,641.5L146.8,647.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M146.8,654.5L143.44,646.5L150.16,646.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge3">
+								<path
+									d="M676.58,128L676.58,141C676.58,150.5 650.52,150.5 650.52,160L650.52,394.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M650.52,401.5L647.16,393.5L653.88,393.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge4">
+								<path
+									d="M720.32,128L720.32,190C720.32,194.82 825.4,196.43 825.4,201.25L825.4,205"
+								/>
+								<path
+									class="pele-marker"
+									d="M825.4,212L822.04,204L828.76,204Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge5">
+								<path
+									d="M791.02,128L791.02,141C791.02,145.75 1517.57,155.25 1517.57,160L1517.57,847.5C1517.57,896.75 997.64,896.75 997.64,946L997.64,952"
+								/>
+								<path
+									class="pele-marker"
+									d="M997.64,959L994.28,951L1001,951Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge6">
+								<path d="M275.08,454.5C275.08,489 216.29,489 216.29,523.5L216.29,647.5" />
+								<path
+									class="pele-marker"
+									d="M216.29,654.5L212.93,646.5L219.65,646.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge7">
+								<path
+									d="M230.06,716.5L230.06,760C230.06,763.47 610.49,770.41 610.49,773.88L610.49,778.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M610.49,785.5L607.13,777.5L613.85,777.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge8">
+								<path
+									d="M193.5,716.5L193.5,884.75C193.5,913.43 337.17,931 571.57,931C805.97,931 949.64,936.99 949.64,946.75L949.64,952"
+								/>
+								<path
+									class="pele-marker"
+									d="M949.64,959L946.28,951L953,951Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge9">
+								<path d="M658.52,445.5L658.52,516.5" />
+								<path
+									class="pele-marker"
+									d="M658.52,523.5L655.16,515.5L661.88,515.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge10">
+								<path
+									d="M817.4,274C817.4,291.36 740.33,302 614.58,302C488.84,302 411.77,317.2 411.77,342L411.77,367C411.77,373.94 361.37,373.94 361.37,380.88L361.37,385.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M361.37,392.5L358.01,384.5L364.73,384.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge11">
+								<path
+									d="M882.77,274L882.77,716.5C882.77,744.5 706.55,744.5 706.55,772.5L706.55,778.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M706.55,785.5L703.19,777.5L709.91,777.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge12">
+								<path
+									d="M833.4,274C833.4,298.8 817.95,314 792.73,314C767.52,314 752.06,324.64 752.06,342L752.06,394.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M752.06,401.5L748.7,393.5L755.42,393.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge13">
+								<path
+									d="M921.46,274C921.46,333.25 1326.19,333.25 1326.19,392.5L1326.19,847.5C1326.19,896.75 981.64,896.75 981.64,946L981.64,952"
+								/>
+								<path
+									class="pele-marker"
+									d="M981.64,959L978.28,951L985,951Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge14">
+								<path
+									d="M881.43,212L881.43,150C881.43,145.86 759.02,142.89 759.02,138.75L759.02,135"
+								/>
+								<path
+									class="pele-marker"
+									d="M759.02,128L762.38,136L755.66,136Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge15">
+								<path
+									d="M361.37,454.5C361.37,489 420.16,489 420.16,523.5L420.16,716.5C420.16,744.5 626.49,744.5 626.49,772.5L626.49,778.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M626.49,785.5L623.13,777.5L629.85,777.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge16">
+								<path
+									d="M607.82,585.5C607.82,590.23 318.23,599.27 318.23,604L318.23,629C318.23,635.94 256.2,635.94 256.2,642.88L256.2,647.5"
+								/>
+								<path
+									class="pele-marker"
+									d="M256.2,654.5L252.84,646.5L259.56,646.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge17">
+								<path
+									d="M666.52,847.5L666.52,891C666.52,908.36 723.35,919 816.08,919C908.81,919 965.64,929.26 965.64,946L965.64,952"
+								/>
+								<path
+									class="pele-marker"
+									d="M965.64,959L962.28,951L969,951Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge18">
+								<path
+									d="M722.55,785.5L722.55,772.5C722.55,744.5 1130.12,744.5 1130.12,716.5L1130.12,160C1130.12,155.25 775.02,145.75 775.02,141L775.02,135"
+								/>
+								<path
+									class="pele-marker"
+									d="M775.02,128L778.38,136L771.66,136Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge19">
+								<path d="M666.52,585.5L666.52,778.5" />
+								<path
+									class="pele-marker"
+									d="M666.52,785.5L663.16,777.5L669.88,777.5Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+						</g>
+						<g class="pele-edge-labels" font-size="14">
+							<g class="pele-edge-label" data-id="edge1">
+								<rect x="218.69" y="232.5" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="310.23" y="247.9" text-anchor="middle">you play a ready action card</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge2">
+								<rect x="10" y="413" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="101.54" y="428.4" text-anchor="middle">you play a ready action card</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge3">
+								<rect x="558.98" y="232.5" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="650.52" y="247.9" text-anchor="middle">you play a ready action card</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge4">
+								<rect x="693.76" y="159.5" width="53.12" height="21" rx="3" fill="var(--_bg)" />
+								<text x="720.32" y="174.9" text-anchor="middle">you roll</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge5">
+								<rect x="1431.88" y="544" width="171.38" height="21" rx="3" fill="var(--_bg)" />
+								<text x="1517.57" y="559.4" text-anchor="middle">your score reaches victory</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge6">
+								<rect x="124.36" y="544" width="183.87" height="21" rx="3" fill="var(--_bg)" />
+								<text x="216.29" y="559.4" text-anchor="middle">you complete the card effect</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge7">
+								<rect x="203.5" y="737" width="53.12" height="21" rx="3" fill="var(--_bg)" />
+								<text x="230.06" y="752.4" text-anchor="middle">you roll</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge8">
+								<rect x="107.81" y="806" width="171.38" height="21" rx="3" fill="var(--_bg)" />
+								<text x="193.5" y="821.4" text-anchor="middle">your score reaches victory</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge9">
+								<rect x="566.59" y="475" width="183.87" height="21" rx="3" fill="var(--_bg)" />
+								<text x="658.52" y="490.4" text-anchor="middle">you complete the card effect</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge10">
+								<rect x="320.23" y="344" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="411.77" y="359.4" text-anchor="middle">you play a ready action card</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge11">
+								<rect x="791.22" y="544" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="882.77" y="559.4" text-anchor="middle">you play a ready action card</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge12">
+								<rect x="660.52" y="344" width="183.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="752.06" y="359.4" text-anchor="middle">you play a ready action card</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge13">
+								<rect x="1240.5" y="544" width="171.38" height="21" rx="3" fill="var(--_bg)" />
+								<text x="1326.19" y="559.4" text-anchor="middle">your score reaches victory</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge14">
+								<rect x="791.05" y="152" width="180.76" height="36" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="881.43" y="165.9">you end the turn; new cards</tspan><tspan x="881.43" y="183.9">become ready</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge15">
+								<rect x="328.23" y="544" width="183.87" height="21" rx="3" fill="var(--_bg)" />
+								<text x="420.16" y="559.4" text-anchor="middle">you complete the card effect</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge16">
+								<rect x="226.29" y="606" width="183.87" height="21" rx="3" fill="var(--_bg)" />
+								<text x="318.23" y="621.4" text-anchor="middle">you complete the card effect</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge17">
+								<rect x="580.83" y="868" width="171.38" height="21" rx="3" fill="var(--_bg)" />
+								<text x="666.52" y="883.4" text-anchor="middle">your score reaches victory</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge18">
+								<rect x="1039.74" y="536.5" width="180.76" height="36" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="1130.12" y="550.4">you end the turn; new cards</tspan><tspan x="1130.12" y="568.4">become ready</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge19">
+								<rect x="574.59" y="675" width="183.87" height="21" rx="3" fill="var(--_bg)" />
+								<text x="666.52" y="690.4" text-anchor="middle">you complete the card effect</text>
+							</g>
+						</g>
+						<g class="pele-nodes">
+							<g class="pele-node pele-state" data-id="s0" transform="translate(720.32,97)">
+								<rect
+									x="-106.7"
+									y="-31"
+									width="213.41"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Before rolling: action card</tspan><tspan x="0" y="16.1">available</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s1" transform="translate(318.23,423.5)">
+								<rect
+									x="-95.14"
+									y="-31"
+									width="190.29"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Resolve Knight robber</tspan><tspan x="0" y="16.1">effect</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s2" transform="translate(201.5,685.5)">
+								<rect
+									x="-106.7"
+									y="-31"
+									width="213.41"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Before rolling: action card</tspan><tspan x="0" y="16.1">used</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s3" transform="translate(658.52,423.5)">
+								<rect
+									x="-108.94"
+									y="-22"
+									width="217.87"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Place up to two free roads
+								</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s4" transform="translate(873.43,243)">
+								<rect
+									x="-100.03"
+									y="-31"
+									width="200.06"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">After rolling: action card</tspan><tspan x="0" y="16.1">available</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s5" transform="translate(973.64,981)">
+								<rect
+									x="-54.68"
+									y="-22"
+									width="109.36"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">Game won</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s6" transform="translate(658.52,554.5)">
+								<rect
+									x="-102.7"
+									y="-31"
+									width="205.41"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Place the remaining free</tspan><tspan x="0" y="16.1">road</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s7" transform="translate(666.52,816.5)">
+								<rect
+									x="-100.03"
+									y="-31"
+									width="200.06"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">After rolling: action card</tspan><tspan x="0" y="16.1">used</tspan></text>
+							</g>
+							<g
+								class="pele-node pele-state-start"
+								data-id="root_start"
+								transform="translate(720.32,15)"
+							>
+								<circle r="7" fill="var(--_l)" />
+							</g>
+						</g>
+					</g>
+				</svg>
+			</div>
+		</section>
+		<section id="p4" hidden>
+			<p>
+				One tab of one seat. The room accepts a command only for the socket's own seat and only from
+				the current state. The tab adopts only strictly newer views, and never resends an action
+				whose answer was lost.
+			</p>
+			<div class="diagram">
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="pele pele-state"
+					viewBox="0 0 1259 811"
+					width="1259"
+					height="811"
+					style="
+						max-width: 100%;
+						height: auto;
+						--_bg: var(--pele-bg, #fff);
+						--_fg: var(--pele-fg, #1f1f1f);
+						--_m: var(--pele-muted, #6e6e6e);
+						--_l: var(--pele-line, #1f1f1f);
+						--_s: var(--pele-surface, #f3f3f3);
+						--_a: var(--pele-surface-alt, #e6e6e6);
+						--_b: var(--pele-border, #8a8a8a);
+						--_c: var(--pele-accent, #5b7bd5);
+						color: var(--_fg);
+						--_tw: var(--pele-title-weight, bold);
+						--_fm: var(--pele-font-mono, monospace);
+						font: 16px sans-serif;
+						letter-spacing: normal;
+						word-spacing: normal;
+						text-transform: none;
+						direction: ltr;
+						font-family: var(--pele-font, sans-serif);
+					"
+					fill="var(--_fg)"
+					role="graphics-document document"
+					aria-roledescription="state"
+				>
+					<style>
+						.pele {
+							--pele-bg: var(--background, #fff);
+							--pele-fg: var(--foreground, #1c1c1c);
+							--pele-muted: var(--muted-foreground, #565656);
+							--pele-line: var(--muted-foreground, #565656);
+							--pele-surface: var(--card, #f5f5f5);
+							--pele-surface-alt: var(--secondary, #e8e8e8);
+							--pele-border: var(--muted-foreground, #565656);
+						}
+						@media (prefers-color-scheme: dark) {
+							.pele {
+								--pele-bg: var(--background, #1f1f1f);
+								--pele-fg: var(--foreground, #f5f5f5);
+								--pele-muted: var(--muted-foreground, #b5b5b5);
+								--pele-line: var(--muted-foreground, #b5b5b5);
+								--pele-surface: var(--card, #292929);
+								--pele-surface-alt: var(--secondary, #363636);
+								--pele-border: var(--muted-foreground, #b5b5b5);
+							}
+						}
+						.pele {
+							background: var(--pele-bg);
+						}
+					</style>
+					<text
+						class="pele-title"
+						font-weight="var(--_tw)"
+						text-anchor="middle"
+						xml:space="preserve"><tspan x="629.5" y="25.6">Room commands and views</tspan></text>
+					<g transform="translate(0,36)">
+						<g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round">
+							<g class="pele-edge pele-transition" data-id="edge0">
+								<path d="M727.74,22L727.74,59" />
+								<path
+									class="pele-marker"
+									d="M727.74,66L724.38,58L731.1,58Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge1">
+								<path
+									d="M682.37,110L682.37,119.63C682.37,122.72 474.58,128.91 474.58,132L474.58,205"
+								/>
+								<path
+									class="pele-marker"
+									d="M474.58,212L471.22,204L477.94,204Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge2">
+								<path
+									d="M666.37,110L666.37,123C666.37,128.88 78.98,140.63 78.98,146.5L78.98,636C78.98,662.46 553.11,665.54 553.11,692L553.11,698"
+								/>
+								<path
+									class="pele-marker"
+									d="M553.11,705L549.75,697L556.47,697Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge3">
+								<path
+									d="M770.58,110L770.58,123C770.58,134.75 797.53,134.75 797.53,146.5L797.53,567"
+								/>
+								<path
+									class="pele-marker"
+									d="M797.53,574L794.17,566L800.89,566Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge4">
+								<path
+									d="M426.98,274L426.98,286.31C426.98,291.89 244.94,296.67 244.94,302.25L244.94,636C244.94,664 569.11,664 569.11,692L569.11,698"
+								/>
+								<path
+									class="pele-marker"
+									d="M569.11,705L565.75,697L572.47,697Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge5">
+								<path
+									d="M546.18,212L546.18,202.38C546.18,198.85 719.74,193.53 719.74,190L719.74,117"
+								/>
+								<path
+									class="pele-marker"
+									d="M719.74,110L723.1,118L716.38,118Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge6">
+								<path d="M450.02,274L450.02,336" />
+								<path
+									class="pele-marker"
+									d="M450.02,343L446.66,335L453.38,335Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge7">
+								<path
+									d="M702.55,705L702.55,692C702.55,687.31 1148.06,677.94 1148.06,673.25L1148.06,146.5C1148.06,140.11 802.58,129.39 802.58,123L802.58,117"
+								/>
+								<path
+									class="pele-marker"
+									d="M802.58,110L805.94,118L799.22,118Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge8">
+								<path
+									d="M733.34,574L733.34,561.75C733.34,551.99 687.42,546 612.49,546C537.57,546 491.65,530.8 491.65,506L491.65,433"
+								/>
+								<path
+									class="pele-marker"
+									d="M491.65,426L495.01,434L488.29,434Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge9">
+								<path
+									d="M782.89,636L782.89,679.5C782.89,686.35 670.55,686.52 670.55,693.38L670.55,698"
+								/>
+								<path
+									class="pele-marker"
+									d="M670.55,705L667.19,697L673.91,697Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge10">
+								<path
+									d="M686.55,705L686.55,692C686.55,687.31 1006.54,677.94 1006.54,673.25L1006.54,302.25C1006.54,298.27 554.18,290.3 554.18,286.31L554.18,281"
+								/>
+								<path
+									class="pele-marker"
+									d="M554.18,274L557.54,282L550.82,282Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge11">
+								<path
+									d="M450.1,426L450.1,439C450.1,450.75 378.41,450.75 378.41,462.5L378.41,636C378.41,664 585.11,664 585.11,692L585.11,698"
+								/>
+								<path
+									class="pele-marker"
+									d="M585.11,705L581.75,697L588.47,697Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge12">
+								<path
+									d="M533.2,426L533.2,435.63C533.2,439.87 677.6,443.76 677.6,448L677.6,506C677.6,523.36 691.23,534 713.47,534C735.71,534 749.34,544.26 749.34,561L749.34,567"
+								/>
+								<path
+									class="pele-marker"
+									d="M749.34,574L745.98,566L752.7,566Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge13">
+								<path
+									d="M824.44,574L824.44,561C824.44,493.5 906.07,493.5 906.07,426L906.07,146.5C906.07,134.75 786.58,134.75 786.58,123L786.58,117"
+								/>
+								<path
+									class="pele-marker"
+									d="M786.58,110L789.94,118L783.22,118Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+							<g class="pele-edge pele-transition" data-id="edge14">
+								<path
+									d="M533.2,343L533.2,333.38C533.2,328.24 652.48,326.14 652.48,321L652.48,296C652.48,291.57 538.18,289.18 538.18,284.75L538.18,281"
+								/>
+								<path
+									class="pele-marker"
+									d="M538.18,274L541.54,282L534.82,282Z"
+									fill="var(--_l)"
+									stroke="none"
+								/>
+							</g>
+						</g>
+						<g class="pele-edge-labels" font-size="14">
+							<g class="pele-edge-label" data-id="edge1">
+								<rect x="376.42" y="134" width="196.33" height="54" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="474.58" y="147.9">another seat acts or the room</tspan><tspan x="474.58" y="165.9">accepts it and pushes the new</tspan><tspan x="474.58" y="183.9">view</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge2">
+								<rect x="10" y="374" width="137.96" height="21" rx="3" fill="var(--_bg)" />
+								<text x="78.98" y="389.4" text-anchor="middle">the connection drops</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge3">
+								<rect x="698.99" y="232.5" width="197.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="797.53" y="247.9" text-anchor="middle">
+									you act from the view you hold
+								</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge4">
+								<rect x="175.96" y="374" width="137.96" height="21" rx="3" fill="var(--_bg)" />
+								<text x="244.94" y="389.4" text-anchor="middle">the connection drops</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge5">
+								<rect x="651.95" y="150.5" width="135.58" height="21" rx="3" fill="var(--_bg)" />
+								<text x="719.74" y="165.9" text-anchor="middle">a newer view arrives</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge6">
+								<rect x="351.48" y="298" width="197.08" height="21" rx="3" fill="var(--_bg)" />
+								<text x="450.02" y="313.4" text-anchor="middle">
+									you act from the view you hold
+								</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge7">
+								<rect x="1047.96" y="366.5" width="200.21" height="36" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="1148.06" y="380.4">you reconnect; the room sends</tspan><tspan x="1148.06" y="398.4">the current view</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge8">
+								<rect x="393.48" y="450" width="196.33" height="54" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="491.65" y="463.9">another seat acts or the room</tspan><tspan x="491.65" y="481.9">accepts it and pushes the new</tspan><tspan x="491.65" y="499.9">view</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge9">
+								<rect x="713.91" y="656.5" width="137.96" height="21" rx="3" fill="var(--_bg)" />
+								<text x="782.89" y="671.9" text-anchor="middle">the connection drops</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge10">
+								<rect x="906.44" y="587" width="200.21" height="36" rx="3" fill="var(--_bg)" />
+								<text
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="1006.54" y="600.9">you reconnect; the room sends</tspan><tspan x="1006.54" y="618.9">the current view</tspan></text>
+							</g>
+							<g class="pele-edge-label" data-id="edge11">
+								<rect x="309.43" y="594.5" width="137.96" height="21" rx="3" fill="var(--_bg)" />
+								<text x="378.41" y="609.9" text-anchor="middle">the connection drops</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge12">
+								<rect x="609.81" y="466.5" width="135.58" height="21" rx="3" fill="var(--_bg)" />
+								<text x="677.6" y="481.9" text-anchor="middle">a newer view arrives</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge13">
+								<rect x="822.16" y="374" width="167.82" height="21" rx="3" fill="var(--_bg)" />
+								<text x="906.07" y="389.4" text-anchor="middle">the room's answer arrives</text>
+							</g>
+							<g class="pele-edge-label" data-id="edge14">
+								<rect x="568.56" y="298" width="167.82" height="21" rx="3" fill="var(--_bg)" />
+								<text x="652.48" y="313.4" text-anchor="middle">the room's answer arrives</text>
+							</g>
+						</g>
+						<g class="pele-nodes">
+							<g class="pele-node pele-state" data-id="s0" transform="translate(727.74,88)">
+								<rect
+									x="-105.37"
+									y="-22"
+									width="210.74"
+									height="44"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text class="pele-label" x="0" y="5.6" text-anchor="middle">
+									Showing the current view
+								</text>
+							</g>
+							<g class="pele-node pele-state" data-id="s1" transform="translate(486.58,243)">
+								<rect
+									x="-111.6"
+									y="-31"
+									width="223.2"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Showing an older view; the</tspan><tspan x="0" y="16.1">newer one is on its way</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s2" transform="translate(627.83,736)">
+								<rect
+									x="-110.72"
+									y="-31"
+									width="221.44"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Disconnected; the pending</tspan><tspan x="0" y="16.1">action is abandoned</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s3" transform="translate(782.89,605)">
+								<rect
+									x="-93.55"
+									y="-31"
+									width="187.1"
+									height="62"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-4.9">Waiting for the room's</tspan><tspan x="0" y="16.1">answer</tspan></text>
+							</g>
+							<g class="pele-node pele-state" data-id="s4" transform="translate(491.65,384.5)">
+								<rect
+									x="-93.55"
+									y="-41.5"
+									width="187.1"
+									height="83"
+									rx="10"
+									fill="var(--_s)"
+									stroke="var(--_b)"
+								/>
+								<text
+									class="pele-label"
+									text-anchor="middle"
+									xml:space="preserve"><tspan x="0" y="-15.4">Waiting for the room's</tspan><tspan x="0" y="5.6">answer; the room has</tspan><tspan x="0" y="26.6">moved on</tspan></text>
+							</g>
+							<g
+								class="pele-node pele-state-start"
+								data-id="root_start"
+								transform="translate(727.74,15)"
+							>
+								<circle r="7" fill="var(--_l)" />
+							</g>
+						</g>
+					</g>
+				</svg>
+			</div>
+		</section>
+		<footer>
+			Bounded TLA+ models: all configured invariants pass. Idle steps, rejected inputs, repeated
+			placements, and actions within the same visible state are hidden. These charts describe
+			abstractions of the game room, its clients, and the engine; they do not prove liveness or the
+			full TypeScript implementation.
+		</footer>
+		<script>
+			function selectFlow(index) {
+				document.querySelectorAll("section").forEach((panel, i) => (panel.hidden = i !== index))
+				document
+					.querySelectorAll("button")
+					.forEach((button, i) => button.setAttribute("aria-selected", String(i === index)))
+			}
+		</script>
+	</body>
+</html>

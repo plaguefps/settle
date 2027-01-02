@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M22 34L42 34L41 52L25 52Z" fill="none" stroke="#2b1420" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M22 34L42 34L41 52L25 52Z" fill="#2b1420"/>
+	<path d="M22 34L18 15" fill="none" stroke="#2b1420" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M29 32L27.500 8" fill="none" stroke="#2b1420" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M36 32L37.500 9" fill="none" stroke="#2b1420" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M42 34L47 17" fill="none" stroke="#2b1420" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M24 48L10 37" fill="none" stroke="#2b1420" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M22 34L42 34L41 52L25 52Z" fill="#f6c08f"/>
+	<path d="M22 34L42 34L41 52L25 52Z" fill="none" stroke="#f6c08f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M22 34L18 15" fill="none" stroke="#f6c08f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M29 32L27.500 8" fill="none" stroke="#f6c08f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M36 32L37.500 9" fill="none" stroke="#f6c08f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M42 34L47 17" fill="none" stroke="#f6c08f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M24 48L10 37" fill="none" stroke="#f6c08f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M26 46Q32 41 40 45M25.500 31V22M32.500 30V20M40 31L42 23" fill="none" stroke="#d99763" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M20 53H46V66H20Z" fill="#4d3c5a"/>
+	<clipPath id="sticky-fingers-1">
+	<path d="M20 53H46V66H20Z"/>
+	</clipPath>
+	<g clip-path="url(#sticky-fingers-1)">
+	<path d="M35 -40H140V140H35Z" fill="#2f2338"/>
+	</g>
+	<path d="M20 53H46V66H20Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(41 26) rotate(24) scale(0.86)">
+	<path d="M-7 -14h14a3 3 0 0 1 3 3v22a3 3 0 0 1 -3 3h-14a3 3 0 0 1 -3 -3v-22a3 3 0 0 1 3 -3Z" fill="#fff3d6"/>
+	<path d="M-7 -14h14a3 3 0 0 1 3 3v22a3 3 0 0 1 -3 3h-14a3 3 0 0 1 -3 -3v-22a3 3 0 0 1 3 -3Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-5.5 -11h11a1.5 1.5 0 0 1 1.5 1.5v19a1.5 1.5 0 0 1 -1.5 1.5h-11a1.5 1.5 0 0 1 -1.5 -1.5v-19a1.5 1.5 0 0 1 1.5 -1.5Z" fill="#3f7fe6"/>
+	<path d="M0 -11H5.5Q7 -11 7 -9.500V9.500Q7 11 5.500 11H0Z" fill="#1f4ca3"/>
+	<path d="M0 -5L5 1L0 6L-5 1Z" fill="#6fd0f6"/>
+	<path d="M0 -5L5 1L0 6L-5 1Z" fill="none" stroke="#2b1420" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M17 9Q23 9 23 14Q24 20 21 21Q21 28 18.500 28T17 21Q12 19 13 14Q14 9 17 9Z" fill="#b8f04e"/>
+	<clipPath id="sticky-fingers-2">
+	<path d="M17 9Q23 9 23 14Q24 20 21 21Q21 28 18.500 28T17 21Q12 19 13 14Q14 9 17 9Z"/>
+	</clipPath>
+	<g clip-path="url(#sticky-fingers-2)">
+	<path d="M19 -40H140V140H19Z" fill="#7fb726"/>
+	</g>
+	<path d="M17 9Q23 9 23 14Q24 20 21 21Q21 28 18.500 28T17 21Q12 19 13 14Q14 9 17 9Z" fill="none" stroke="#2b1420" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M26 2Q33 2 33 8Q33 13 31 14V21Q29 24 27.500 21V15Q22 13 22 8Q22 3 26 2Z" fill="#b8f04e"/>
+	<clipPath id="sticky-fingers-3">
+	<path d="M26 2Q33 2 33 8Q33 13 31 14V21Q29 24 27.500 21V15Q22 13 22 8Q22 3 26 2Z"/>
+	</clipPath>
+	<g clip-path="url(#sticky-fingers-3)">
+	<path d="M28.5 -40H140V140H28.5Z" fill="#7fb726"/>
+	</g>
+	<path d="M26 2Q33 2 33 8Q33 13 31 14V21Q29 24 27.500 21V15Q22 13 22 8Q22 3 26 2Z" fill="none" stroke="#2b1420" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M5 34Q9 30 13 35Q15 40 12 41Q12 48 9.500 48T8 41Q3 39 5 34Z" fill="#b8f04e"/>
+	<clipPath id="sticky-fingers-4">
+	<path d="M5 34Q9 30 13 35Q15 40 12 41Q12 48 9.500 48T8 41Q3 39 5 34Z"/>
+	</clipPath>
+	<g clip-path="url(#sticky-fingers-4)">
+	<path d="M10 -40H140V140H10Z" fill="#7fb726"/>
+	</g>
+	<path d="M5 34Q9 30 13 35Q15 40 12 41Q12 48 9.500 48T8 41Q3 39 5 34Z" fill="none" stroke="#2b1420" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

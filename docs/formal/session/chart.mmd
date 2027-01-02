@@ -1,0 +1,20 @@
+---
+title: "From lobby to normal turns"
+---
+stateDiagram-v2
+  s0: Seats join the lobby
+  s1: Place settlements and roads
+  s2: Final placement: the room shuffles the deck
+  s3: Your turn before rolling
+  s4: Game won
+  s5: Roll: the room draws the dice
+  s6: Build, buy, or trade
+  [*] --> s0
+  s0 --> s1: the host starts with three or four seats
+  s1 --> s2: you place the next piece
+  s2 --> s3: the room draws before saving
+  s3 --> s4: your score reaches victory
+  s3 --> s5: you roll the dice
+  s5 --> s6: the room draws before saving
+  s6 --> s4: your score reaches victory
+  s6 --> s3: you end your turn

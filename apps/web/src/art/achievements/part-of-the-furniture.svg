@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M16 54V61M48 54V61" fill="none" stroke="#2b1420" stroke-width="7.800000000000001" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M16 54V61M48 54V61" fill="none" stroke="#c98246" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M14 36V16Q14 5 25 5H39Q50 5 50 16V36Z" fill="#e0637f"/>
+	<clipPath id="part-of-the-furniture-1">
+	<path d="M14 36V16Q14 5 25 5H39Q50 5 50 16V36Z"/>
+	</clipPath>
+	<g clip-path="url(#part-of-the-furniture-1)">
+	<path d="M42 4Q48 20 40 38H54V4Z" fill="#a83a58"/>
+	</g>
+	<path d="M14 36V16Q14 5 25 5H39Q50 5 50 16V36Z" fill="none" stroke="#2b1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M24.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0Z" fill="#7d2240"/>
+	<path d="M36.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0Z" fill="#7d2240"/>
+	<path d="M30.3 23a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0Z" fill="#7d2240"/>
+	<path d="M13 36H51V54H13Z" fill="#c94c6a"/>
+	<clipPath id="part-of-the-furniture-2">
+	<path d="M13 36H51V54H13Z"/>
+	</clipPath>
+	<g clip-path="url(#part-of-the-furniture-2)">
+	<path d="M40 -40H140V140H40Z" fill="#8e2f4b"/>
+	</g>
+	<path d="M13 36H51V54H13Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M19.5 33h25a4.5 4.5 0 0 1 4.5 4.5v1a4.5 4.5 0 0 1 -4.5 4.5h-25a4.5 4.5 0 0 1 -4.5 -4.5v-1a4.5 4.5 0 0 1 4.5 -4.5Z" fill="#ff8ba4"/>
+	<clipPath id="part-of-the-furniture-3">
+	<path d="M19.5 33h25a4.5 4.5 0 0 1 4.5 4.5v1a4.5 4.5 0 0 1 -4.5 4.5h-25a4.5 4.5 0 0 1 -4.5 -4.5v-1a4.5 4.5 0 0 1 4.5 -4.5Z"/>
+	</clipPath>
+	<g clip-path="url(#part-of-the-furniture-3)">
+	<path d="M15 39H50V44H15Z" fill="#d75877"/>
+	</g>
+	<path d="M19.5 33h25a4.5 4.5 0 0 1 4.5 4.5v1a4.5 4.5 0 0 1 -4.5 4.5h-25a4.5 4.5 0 0 1 -4.5 -4.5v-1a4.5 4.5 0 0 1 4.5 -4.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M4 32Q4 25 11 25T18 32V55H7Q4 55 4 52Z" fill="#e0637f"/>
+	<clipPath id="part-of-the-furniture-4">
+	<path d="M4 32Q4 25 11 25T18 32V55H7Q4 55 4 52Z"/>
+	</clipPath>
+	<g clip-path="url(#part-of-the-furniture-4)">
+	<path d="M12 -40H140V140H12Z" fill="#a83a58"/>
+	</g>
+	<path d="M4 32Q4 25 11 25T18 32V55H7Q4 55 4 52Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M60 32Q60 25 53 25T46 32V55H57Q60 55 60 52Z" fill="#e0637f"/>
+	<clipPath id="part-of-the-furniture-5">
+	<path d="M60 32Q60 25 53 25T46 32V55H57Q60 55 60 52Z"/>
+	</clipPath>
+	<g clip-path="url(#part-of-the-furniture-5)">
+	<path d="M54 -40H140V140H54Z" fill="#a83a58"/>
+	</g>
+	<path d="M60 32Q60 25 53 25T46 32V55H57Q60 55 60 52Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M20 14Q21 10 26 10" fill="none" stroke="#ffb7c6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<g transform="translate(32 36) scale(1 1)">
+	<path d="M8 -4Q20 -20 33 -16Q32 -11 29 -9Q33 -8 31 -4Q28 0 25 0Q27 3 22 6T8 8Z" fill="#ffffff"/>
+	<clipPath id="seventh-heaven-1">
+	<path d="M8 -4Q20 -20 33 -16Q32 -11 29 -9Q33 -8 31 -4Q28 0 25 0Q27 3 22 6T8 8Z"/>
+	</clipPath>
+	<g clip-path="url(#seventh-heaven-1)">
+	<path d="M8 4Q22 4 31 -8V12H8Z" fill="#cdd2e0"/>
+	</g>
+	<path d="M8 -4Q20 -20 33 -16Q32 -11 29 -9Q33 -8 31 -4Q28 0 25 0Q27 3 22 6T8 8Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(32 36) scale(-1 1)">
+	<path d="M8 -4Q20 -20 33 -16Q32 -11 29 -9Q33 -8 31 -4Q28 0 25 0Q27 3 22 6T8 8Z" fill="#ffffff"/>
+	<clipPath id="seventh-heaven-2">
+	<path d="M8 -4Q20 -20 33 -16Q32 -11 29 -9Q33 -8 31 -4Q28 0 25 0Q27 3 22 6T8 8Z"/>
+	</clipPath>
+	<g clip-path="url(#seventh-heaven-2)">
+	<path d="M8 4Q22 4 31 -8V12H8Z" fill="#cdd2e0"/>
+	</g>
+	<path d="M8 -4Q20 -20 33 -16Q32 -11 29 -9Q33 -8 31 -4Q28 0 25 0Q27 3 22 6T8 8Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M19 9a13 4.2 0 1 0 26 0a13 4.2 0 1 0 -26 0Z" fill="none" stroke="#2b1420" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M19 9a13 4.2 0 1 0 26 0a13 4.2 0 1 0 -26 0Z" fill="none" stroke="#ffd24a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(21 34) rotate(-12) scale(1)">
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z" fill="#fff3d6"/>
+	<clipPath id="seventh-heaven-3">
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z"/>
+	</clipPath>
+	<g clip-path="url(#seventh-heaven-3)">
+	<path d="M11 -11V11H-11Q9 9 11 -11Z" fill="#dcc297"/>
+	</g>
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-7.1 -5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M-1.9 0a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M3.3 5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	</g>
+	<g transform="translate(43 35) rotate(10) scale(1)">
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z" fill="#fff3d6"/>
+	<clipPath id="seventh-heaven-4">
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z"/>
+	</clipPath>
+	<g clip-path="url(#seventh-heaven-4)">
+	<path d="M11 -11V11H-11Q9 9 11 -11Z" fill="#dcc297"/>
+	</g>
+	<path d="M-6.5 -11h13a4.5 4.5 0 0 1 4.5 4.5v13a4.5 4.5 0 0 1 -4.5 4.5h-13a4.5 4.5 0 0 1 -4.5 -4.5v-13a4.5 4.5 0 0 1 4.5 -4.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-7.1 -5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M3.3 5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M-7.1 5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	<path d="M3.3 -5.2a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" fill="#2b1420"/>
+	</g>
+	<path d="M8 58Q8 51 16 52Q20 45 28 50Q36 44 42 51Q50 47 54 54Q60 56 56 61H12Q8 61 8 58Z" fill="#ffffff"/>
+	<clipPath id="seventh-heaven-5">
+	<path d="M8 58Q8 51 16 52Q20 45 28 50Q36 44 42 51Q50 47 54 54Q60 56 56 61H12Q8 61 8 58Z"/>
+	</clipPath>
+	<g clip-path="url(#seventh-heaven-5)">
+	<path d="M8 59Q36 60 58 53V64H8Z" fill="#cdd2e0"/>
+	</g>
+	<path d="M8 58Q8 51 16 52Q20 45 28 50Q36 44 42 51Q50 47 54 54Q60 56 56 61H12Q8 61 8 58Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

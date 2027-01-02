@@ -1,0 +1,26 @@
+{
+	"$schema": "../../node_modules/@effect/tsgo/schema.json",
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"lib": ["ES2022"],
+		"strict": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true,
+		"noUncheckedIndexedAccess": true,
+		"noImplicitOverride": true,
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"types": [],
+		"plugins": [
+			{
+				"name": "@effect/language-service",
+				"diagnostics": false
+			}
+		]
+	}
+}

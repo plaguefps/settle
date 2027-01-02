@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M14 22h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="#fff3d6"/>
+	<clipPath id="one-more-card-1">
+	<path d="M14 22h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z"/>
+	</clipPath>
+	<g clip-path="url(#one-more-card-1)">
+	<path d="M34 -40H140V140H34Z" fill="#dcc297"/>
+	</g>
+	<path d="M14 22h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M16.6 18.6h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="#fff3d6"/>
+	<clipPath id="one-more-card-2">
+	<path d="M16.6 18.6h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z"/>
+	</clipPath>
+	<g clip-path="url(#one-more-card-2)">
+	<path d="M34 -40H140V140H34Z" fill="#dcc297"/>
+	</g>
+	<path d="M16.6 18.6h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M19.2 15.2h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="#fff3d6"/>
+	<clipPath id="one-more-card-3">
+	<path d="M19.2 15.2h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z"/>
+	</clipPath>
+	<g clip-path="url(#one-more-card-3)">
+	<path d="M34 -40H140V140H34Z" fill="#dcc297"/>
+	</g>
+	<path d="M19.2 15.2h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M21.8 11.8h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="#fff3d6"/>
+	<clipPath id="one-more-card-4">
+	<path d="M21.8 11.8h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z"/>
+	</clipPath>
+	<g clip-path="url(#one-more-card-4)">
+	<path d="M34 -40H140V140H34Z" fill="#dcc297"/>
+	</g>
+	<path d="M21.8 11.8h22a4 4 0 0 1 4 4v32a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-32a4 4 0 0 1 4 -4Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M23.8 15.8h18a2 2 0 0 1 2 2v28a2 2 0 0 1 -2 2h-18a2 2 0 0 1 -2 -2v-28a2 2 0 0 1 2 -2Z" fill="#8d5fd6"/>
+	<path d="M32.8 15.8h9q2 0 2 2v28q0 2 -2 2h-9Z" fill="#5e36a3"/>
+	<g transform="translate(32.8 31.8) rotate(0) scale(1)">
+	<path d="M0 -8L2.26 -3.11L7.61 -2.47L3.65 1.19L4.7 6.47L0 3.84L-4.7 6.47L-3.65 1.19L-7.61 -2.47L-2.26 -3.11Z" fill="#ffd24a"/>
+	</g>
+	<path d="M34 46a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z" fill="#6cb653"/>
+	<clipPath id="one-more-card-5">
+	<path d="M34 46a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z"/>
+	</clipPath>
+	<g clip-path="url(#one-more-card-5)">
+	<path d="M56 32Q58 54 38 58L48 64H64V32Z" fill="#3f7a40"/>
+	</g>
+	<path d="M34 46a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M47 39V53M40 46H54" fill="none" stroke="#ffffff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

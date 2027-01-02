@@ -1,0 +1,23 @@
+{
+	"name": "@settle/bots",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Bot planning and heuristics that produce validated game commands.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "vp check --no-fmt --no-lint",
+		"test": "vp test run"
+	},
+	"dependencies": {
+		"@settle/game-engine": "workspace:*",
+		"@settle/game-model": "workspace:*",
+		"effect": "4.2.3"
+	},
+	"devDependencies": {
+		"@settle/tsconfig": "workspace:*",
+		"vite-plus": "1.12.0"
+	}
+}

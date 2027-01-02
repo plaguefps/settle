@@ -1,0 +1,14 @@
+{
+	"name": "@settle/tsconfig",
+	"version": "0.0.0",
+	"private": true,
+	"files": [
+		"base.json",
+		"browser.json"
+	],
+	"exports": {
+		".": "./base.json",
+		"./base.json": "./base.json",
+		"./browser.json": "./browser.json"
+	}
+}

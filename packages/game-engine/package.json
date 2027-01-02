@@ -1,0 +1,22 @@
+{
+	"name": "@settle/game-engine",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Headless game runtime, game rules, viewer projections, and snapshot codecs.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "vp check --no-fmt --no-lint",
+		"test": "vp test run"
+	},
+	"dependencies": {
+		"@settle/game-model": "workspace:*",
+		"effect": "4.2.3"
+	},
+	"devDependencies": {
+		"@settle/tsconfig": "workspace:*",
+		"vite-plus": "1.12.0"
+	}
+}

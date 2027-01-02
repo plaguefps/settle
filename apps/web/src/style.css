@@ -1,0 +1,1414 @@
+@import "tailwindcss";
+
+@font-face {
+	font-family: "Gabarito";
+	src: url("./fonts/Gabarito.woff2") format("woff2");
+	font-weight: 400 900;
+	font-display: swap;
+}
+
+/* A small laptop, then a tablet, then a short window, then a phone: a later one wins. */
+@custom-variant laptop (@media (960px < width <= 1340px));
+@custom-variant tablet (@media (960px < width <= 1180px));
+@custom-variant phone (@media (width <= 960px));
+/* Where even a low sheet covers the hand: a phone, but not a tall and narrow one. */
+@custom-variant low (@media (width <= 960px) and ((height <= 760px) or (width > 500px)));
+/* The smallest phones. */
+@custom-variant tiny (@media (width <= 350px));
+/* A phone on its side. */
+@custom-variant lying (@media (width <= 960px) and (height <= 500px) and (orientation: landscape));
+
+@theme {
+	--font-sans: "Gabarito", system-ui, sans-serif;
+
+	/* A butter-yellow cloth, dark plum ink, and paper that lies on it. */
+	--color-cloth: #fbd45f;
+	--color-ink: #3b1f2b;
+	--color-soft: #6d4d4b;
+	--color-faded: #5d3b32;
+	--color-paper: #fffaf0;
+	--color-paper-edge: #d9b15a;
+	--color-focus: #1f4ca3;
+
+	/* The painted buttons, and one that cannot be pressed. */
+	--color-main: #cf3a26;
+	--color-main-low: #97230f;
+	--color-plain: #fff3d6;
+	--color-off: #ead9b4;
+	--color-off-ink: #6b5548;
+
+	/* Each resource's card, chosen so its picture stands out on it, and the ink for words on it. */
+	--color-lumber: #387e45;
+	--color-lumber-on: #ffffff;
+	--color-wool: #8cc64a;
+	--color-wool-on: #24400f;
+	--color-grain: #ffdf70;
+	--color-grain-on: #6b4100;
+	--color-brick: #f2b185;
+	--color-brick-on: #5e210c;
+	--color-ore: #bcc6da;
+	--color-ore-on: #2e384f;
+
+	/* Seats, as they are painted. */
+	--color-seat-red: #e24a3b;
+	--color-seat-blue: #2f6cd6;
+	--color-seat-orange: #f58a1f;
+	--color-seat-white: #ffffff;
+	--color-podium-white: #e2dcea;
+
+	/* The backs of resource cards, and development cards. */
+	--color-back: #2f8fcb;
+	--color-back-low: #1f6fa5;
+	--color-dev: #7c4fc4;
+	--color-dev-low: #6438ad;
+
+	/* An award's engraved plaque. */
+	--color-plaque: #7a3410;
+	--color-plaque-ink: #ffe28a;
+	--color-gain: #2e7d43;
+	--color-short: #a3200d;
+	/* The same two as a wash, behind what a trade brings in and what it takes. */
+	--color-gain-wash: #dcecd2;
+	--color-short-wash: #f9dccd;
+	--color-robber: #46303c;
+	/* What a slider or a switch moves in, and a peg not reached. */
+	--color-groove: #ecd9ae;
+	--color-groove-low: #d8c08d;
+	--color-peg: #f3e5c3;
+	--color-lit: #ffe9a8;
+	--color-dusk: #5a2c0a;
+
+	/* Font sizes set no line height, so text keeps the line height it inherits. */
+	--text-11: 11px;
+	--text-12: 12px;
+	--text-13: 13px;
+	--text-14: 14px;
+	--text-15: 15px;
+	--text-16: 16px;
+	--text-17: 17px;
+	--text-18: 18px;
+	--text-19: 19px;
+	--text-20: 20px;
+	--text-21: 21px;
+	--text-22: 22px;
+	--text-23: 23px;
+	--text-24: 24px;
+	--text-26: 26px;
+	--text-30: 30px;
+	--text-40: 40px;
+	--text-56: 56px;
+	--text-lead: clamp(21px, var(--window-width) * 0.019, 27px);
+	--text-title: clamp(46px, var(--window-width) * 0.07, 92px);
+	--text-display: clamp(88px, var(--window-width) * 0.12, 184px);
+
+	/* Every card on the table has this shape, whatever its size. */
+	--aspect-card: 3 / 4;
+
+	--leading-base: 1.3;
+	--leading-display: 0.82;
+	--tracking-display: -0.045em;
+
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+	--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+	/* Everything on the table is lit from the top left, and has an edge rather than a glow. */
+	--shadow-tag: 0 3px 0 #c9983048;
+	--shadow-dot: inset 0 0 0 1.5px #3b1f2b30, 0 2px 0 #3b1f2b40;
+	--shadow-plain: 0 4px 0 #cfae7b;
+	--shadow-plain-down: 0 1px 0 #cfae7b;
+	--shadow-main: 0 4px 0 #97230f;
+	--shadow-main-down: 0 1px 0 #97230f;
+	--shadow-off: 0 4px 0 #cdb88c;
+	/* The button that rolls has a rim of paper, which sets it off from the board and the cloth. */
+	--shadow-roll: 0 5px 0 #97230f, 0 0 0 4px #fffaf0, 0 9px 0 4px #7a4a1040;
+	--shadow-roll-down: 0 2px 0 #97230f, 0 0 0 4px #fffaf0, 0 6px 0 4px #7a4a1040;
+	--shadow-paper: 0 5px 0 #d9b15a, 10px 14px 0 #7a4a1026;
+	--shadow-mat: 0 6px 0 #d9b15a, 14px 20px 0 #7a4a1026;
+	--shadow-sheet: 0 -4px 0 #d9b15a, 0 -14px 0 #7a4a1026;
+	--shadow-card: -1px 2px 0 #3b1f2b30;
+	--shadow-playable: -1px 4px 0 #b4761c;
+	--shadow-back: 1px 1px 0 #3b1f2b38;
+	--shadow-lifted: 0 4px 0 #c9983060;
+	--shadow-mark: 0 0 0 1.5px #3b1f2b59;
+	--shadow-die: 0 0.09em 0 #c9983080;
+	--shadow-knob: 0 0 0 1.5px #3b1f2b59, 0 4px 0 #3b1f2b59;
+	--shadow-peg: 0 6px 0 #3b1f2b;
+	--shadow-timer: 0 4px 0 #c9983070;
+	--shadow-plaque: inset 0 0 0 2px #7a3410, inset 0 0 0 3.5px #e9b44c, 2px 3px 0 #7a4a1040;
+
+	--animate-set: set 340ms var(--ease-out);
+	--animate-drop: drop 620ms;
+	--animate-drop-flat: drop-flat 620ms;
+	--animate-loom: loom 240ms;
+	--animate-crushed: crushed 300ms;
+	--animate-puff: puff 520ms 232ms var(--ease-out);
+	--animate-mark: appear 200ms var(--ease-out), pulse 2s 200ms ease-in-out infinite;
+	--animate-cover: cover 180ms ease-out;
+	--animate-bubble: appear 160ms var(--ease-out);
+	--animate-slip: slip 240ms var(--ease-out);
+	--animate-deal: deal 300ms var(--ease-out);
+	--animate-come: come 280ms var(--ease-out) backwards;
+	--animate-go: go 280ms var(--ease-out) backwards;
+	--animate-throw: throw 480ms var(--ease-out);
+	--animate-throw-late: throw 580ms var(--ease-out);
+	--animate-ready: ready 1.5s infinite;
+	--animate-paint: paint 200ms 420ms ease-out backwards;
+	--animate-word: word 200ms 420ms ease-out backwards;
+	--animate-settle: settle 520ms var(--ease-in-out);
+	--animate-gain: gain 1900ms var(--ease-out) forwards;
+	--animate-think: think 1s ease-in-out infinite;
+	--animate-rise: rise 620ms var(--ease-out) backwards;
+
+	@keyframes cover {
+		from {
+			visibility: visible;
+		}
+		to {
+			opacity: 0;
+			visibility: hidden;
+		}
+	}
+
+	/*
+	 * A piece falls onto the board. It lands at 38% of `drop`, which `loom`, `crushed` and `puff`
+	 * are timed to: it speeds up as it falls, squashes, and settles.
+	 */
+	@keyframes drop {
+		0% {
+			transform: translateY(-160px) scale(0.96, 1.06);
+			opacity: 0;
+			animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+		}
+		14% {
+			opacity: 1;
+		}
+		38% {
+			transform: scale(0.96, 1.08);
+			animation-timing-function: var(--ease-out);
+		}
+		52% {
+			transform: scale(1.14, 0.8);
+			animation-timing-function: ease-in-out;
+		}
+		74% {
+			transform: translateY(-3px) scale(0.97, 1.05);
+			animation-timing-function: ease-in-out;
+		}
+		100% {
+			transform: none;
+		}
+	}
+	/* A road lands on one end first and rocks onto the other. */
+	@keyframes drop-flat {
+		0% {
+			transform: translateY(-160px) rotate(-14deg);
+			opacity: 0;
+			animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+		}
+		14% {
+			opacity: 1;
+		}
+		38% {
+			transform: rotate(-5deg);
+			animation-timing-function: var(--ease-out);
+		}
+		56% {
+			transform: translateY(-4px) rotate(4deg);
+			animation-timing-function: ease-in-out;
+		}
+		78% {
+			transform: rotate(-1.5deg);
+			animation-timing-function: ease-in-out;
+		}
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes loom {
+		from {
+			transform: scale(0.4);
+			opacity: 0;
+		}
+	}
+	/* What stood where the piece comes down. */
+	@keyframes crushed {
+		0%,
+		78% {
+			transform: none;
+			opacity: 1;
+		}
+		100% {
+			transform: scale(1.2, 0.3);
+			opacity: 0;
+		}
+	}
+	@keyframes puff {
+		from {
+			transform: scale(0.5);
+			opacity: 0.95;
+		}
+		to {
+			transform: translate(var(--puff-x), var(--puff-y)) scale(1.5);
+			opacity: 0;
+		}
+	}
+	/* A card put on the table. */
+	@keyframes set {
+		from {
+			transform: translateY(-26px);
+			opacity: 0;
+		}
+	}
+	@keyframes appear {
+		from {
+			transform: scale(0.92);
+			opacity: 0;
+		}
+	}
+	/* A mark grows under the pointer by `scale`, which this `transform` adds to. */
+	@keyframes pulse {
+		50% {
+			transform: scale(1.14);
+		}
+	}
+
+	@keyframes slip {
+		from {
+			transform: translateY(20px) scale(0.97);
+			opacity: 0;
+		}
+	}
+	/* An offer comes over the table from whoever makes it. The consumer says from where, with `from-west` and the like. */
+	@keyframes deal {
+		from {
+			transform: translate(var(--from-x), var(--from-y)) scale(0.6);
+			opacity: 0;
+		}
+	}
+	/* What an offer brings comes down to you, and what it takes rises from your hand. */
+	@keyframes come {
+		from {
+			transform: translateY(-18px);
+			opacity: 0;
+		}
+	}
+	@keyframes go {
+		from {
+			transform: translateY(18px);
+			opacity: 0;
+		}
+	}
+	/* Each die turns once where it lies, and ends as it began. */
+	@keyframes throw {
+		from {
+			transform: rotate(-360deg);
+		}
+	}
+	/* The dice are yours to throw: they hop where they lie. */
+	@keyframes ready {
+		0%,
+		50%,
+		100% {
+			transform: none;
+		}
+		60% {
+			transform: scale(1.06, 0.9);
+			animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+		}
+		74% {
+			transform: translateY(-0.28em) rotate(-4deg);
+			animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+		}
+		88% {
+			transform: scale(1.06, 0.92);
+		}
+	}
+	/* The dice reach you first, and then the button shows under them, with its words. */
+	@keyframes paint {
+		from {
+			background-color: transparent;
+			box-shadow: none;
+			outline-color: transparent;
+		}
+	}
+	@keyframes word {
+		from {
+			opacity: 0;
+		}
+	}
+	/* On a phone, from the button to the board's corner. */
+	@keyframes settle {
+		from {
+			transform: translate(-57px, 50px) scale(0.9);
+		}
+	}
+	@keyframes gain {
+		0% {
+			transform: translateY(14px) scale(0.92);
+			opacity: 0;
+		}
+		14%,
+		78% {
+			transform: none;
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes think {
+		0%,
+		60%,
+		100% {
+			opacity: 0.25;
+		}
+		30% {
+			opacity: 1;
+		}
+	}
+	@keyframes rise {
+		from {
+			clip-path: inset(100% 0 0 0);
+		}
+	}
+}
+
+@layer base {
+	/*
+	 * How many times its usual size the page is drawn, which `display.ts` sets, and the window as the page
+	 * measures it. Only a wide window is ever scaled, so the rules for a smaller one may use its own units.
+	 */
+	:root {
+		--scale: 1;
+		--window-width: calc(100vw / var(--scale));
+		--window-height: calc(100dvh / var(--scale));
+	}
+	#root {
+		zoom: var(--scale);
+	}
+
+	html {
+		-webkit-tap-highlight-color: transparent;
+		-webkit-text-size-adjust: 100%;
+		/* A pull at the top of the table must not reload the game. */
+		overscroll-behavior: none;
+	}
+
+	button,
+	a {
+		touch-action: manipulation;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	button:not([data-disabled]),
+	a {
+		cursor: pointer;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 1ms !important;
+			animation-delay: 0ms !important;
+			animation-iteration-count: 1 !important;
+			transition-property: opacity, color, background-color !important;
+		}
+	}
+}
+
+/* The light on a tile whose number was rolled. It waits for the dice to land, and goes out faster than it came. */
+@utility tile-glow {
+	opacity: 0;
+	visibility: hidden;
+	transition:
+		opacity 240ms ease,
+		visibility 240ms;
+	&[data-lit="true"] {
+		opacity: 1;
+		visibility: visible;
+		transition:
+			opacity 420ms var(--ease-out) 220ms,
+			visibility 0ms 220ms;
+	}
+}
+@utility glow-halo {
+	filter: blur(6px);
+}
+@utility glow-line {
+	filter: blur(1.2px);
+}
+/* One band of light across it, left to right, as over a foil card. */
+@utility tile-shimmer {
+	transform: translateX(-100px) skewX(-18deg);
+	[data-lit="true"] & {
+		animation: shimmer 760ms var(--ease-in-out) 280ms;
+	}
+}
+@keyframes shimmer {
+	to {
+		transform: translateX(100px) skewX(-18deg);
+	}
+}
+
+/* A part of a drawing that moves on its own: from the ground it stands on, or from its middle. */
+@utility on-ground {
+	transform-box: fill-box;
+	transform-origin: 50% 100%;
+}
+@utility on-middle {
+	transform-box: fill-box;
+	transform-origin: 50% 50%;
+}
+
+@utility h-window {
+	height: var(--window-height);
+}
+@utility min-h-window {
+	min-height: var(--window-height);
+}
+/* A popup is placed in window pixels, so its place is not scaled, and what it holds is scaled again. */
+@utility in-window-pixels {
+	zoom: calc(1 / var(--scale));
+}
+@utility to-scale {
+	zoom: var(--scale);
+}
+
+/* The checked cloth. */
+@utility checked {
+	background-image:
+		repeating-linear-gradient(
+			90deg,
+			#f0b52c40 0 calc(56px * var(--scale)),
+			#0000 calc(56px * var(--scale)) calc(112px * var(--scale))
+		),
+		repeating-linear-gradient(
+			0deg,
+			#f0b52c40 0 calc(56px * var(--scale)),
+			#0000 calc(56px * var(--scale)) calc(112px * var(--scale))
+		);
+}
+
+/* Light on a resource card, from the upper left. */
+@utility sheen {
+	background-image: radial-gradient(circle at 35% 25%, #ffffff73, #ffffff00 75%);
+}
+
+/* A road target's area: a hexagon with its points on the edge's two ends. */
+@utility clip-edge {
+	clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
+}
+
+/*
+ * A number that rolls like a counter's wheel to the one in `--value`. The wheel holds 0 to 19, one to a
+ * line, so the line height is how far it rolls. `--roll` can give it another pace.
+ */
+@utility rolling {
+	display: block;
+	height: 1lh;
+	overflow: clip;
+	&::before {
+		content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 10\A 11\A 12\A 13\A 14\A 15\A 16\A 17\A 18\A 19";
+		display: block;
+		text-align: center;
+		white-space: pre;
+		transform: translateY(calc(var(--value) * -1lh));
+		transition: transform var(--roll, 220ms var(--ease-out));
+	}
+}
+/* Slow and even enough to see one number go and the next one come. */
+@utility roll-seconds {
+	--roll: 420ms var(--ease-in-out);
+}
+/* The point of a bubble, on the thing it speaks of. */
+@utility bubble-tail {
+	&::after {
+		content: "";
+		position: absolute;
+		top: calc(100% - 1px);
+		left: 50%;
+		width: 18px;
+		height: 10px;
+		translate: -50% 0;
+		background: var(--color-paper);
+		clip-path: polygon(0 0, 100% 0, 50% 100%);
+	}
+}
+
+/* The same tail on a bubble that hangs under its place. */
+@utility bubble-tail-up {
+	&::after {
+		top: auto;
+		bottom: calc(100% - 1px);
+		clip-path: polygon(50% 0, 100% 100%, 0 100%);
+	}
+}
+
+/* The home page: the name on the left, and an island too large for the window on the right. */
+@utility home-grid {
+	grid-template-columns: minmax(300px, 0.72fr) 1.28fr;
+	@media (width <= 960px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@utility home-island {
+	width: min(122%, (var(--window-height) - 56px) * 692 / 616);
+	aspect-ratio: 692 / 616;
+	margin-left: -2%;
+	@media (width <= 960px) {
+		width: 116%;
+		margin-left: -8%;
+	}
+}
+
+/* The table: the board in the middle, a place on each side, and yours nearest. */
+/* A player's name takes a second line if one is too short. On a phone players sit side by side, so each name keeps to one line and their places stay the same size. */
+@utility name-lines {
+	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
+	@media (width <= 960px) {
+		display: block;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		/* A line may break here even where text does not wrap. */
+		& > wbr {
+			display: none;
+		}
+	}
+}
+
+/* A player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points. A phone puts it under them. */
+@utility tag-name {
+	@apply name-lines;
+	max-width: calc(var(--side) - 111px - var(--beside, 0px));
+	@media (width <= 960px) {
+		max-width: 100%;
+	}
+	/* At the top the place lies in the middle with the bank to its right, so the name leaves room for both. */
+	@media (width > 1340px) {
+		[data-place="north"] & {
+			max-width: min(
+				var(--side) - 111px - var(--beside, 0px),
+				var(--window-width) - 1228px - var(--beside, 0px)
+			);
+		}
+	}
+}
+
+/* A name under the picture and whatever stands beside it. A button there keeps to the right. */
+@utility name-under {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	justify-items: center;
+	&:has(> button) {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) 24px;
+	}
+	/* The two above it meet in the middle, however wide the name is. */
+	& > :first-child {
+		justify-self: end;
+	}
+}
+
+/* A place wider than its column grows toward the board, and not out of the window. */
+@utility grow-east {
+	@media (width > 960px) {
+		width: max-content;
+		translate: max(0px, (100% - var(--column)) / 2);
+	}
+}
+@utility grow-west {
+	@media (width > 960px) {
+		width: max-content;
+		translate: min(0px, (var(--column) - 100%) / 2);
+	}
+}
+
+@utility table-grid {
+	/* The widest board the window's height allows, a side column, and the room from the window's edge to the board. */
+	--board: calc((max(var(--window-height), 560px) - 264px) * 692 / 616);
+	--column: max(205px, (var(--window-width) - 960px) / 2);
+	--side: max(var(--column), (var(--window-width) - var(--board)) / 2);
+	@media (960px < width <= 1180px) {
+		--column: 190px;
+	}
+	@media (width <= 960px) {
+		--side: calc(100vw / 3);
+	}
+	/* These are drawn smaller, so more fits. */
+	@media (width <= 350px) {
+		--side: calc(100vw / 3 / 0.89);
+	}
+	@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
+		--board: min(100vw - 372px, (100svh - 16px) * 692 / 616);
+		--side: calc((100vw - var(--board)) / 3);
+	}
+	grid-template:
+		"north north north" 84px "west board east" minmax(0, 1fr) "mine mine mine" 206px /
+		minmax(205px, 1fr) minmax(0, 960px) minmax(205px, 1fr);
+	@media (960px < width <= 1180px) {
+		grid-template-columns: 190px minmax(0, 1fr) 190px;
+	}
+	@media (width <= 960px) {
+		grid-template:
+			"west north east" auto "board board board" auto "mine mine mine" auto
+			"bank bank bank" 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+	}
+	/* A phone on its side: the board on the left, and what lies round it on the right. */
+	@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
+		grid-template:
+			"board west north east" auto "board mine mine mine" 1fr
+			"bank bank bank bank" auto / auto minmax(0, 1fr)
+			minmax(0, 1fr) minmax(0, 1fr);
+	}
+	/* With three players nobody sits on the right, so on a phone the other two share the row. */
+	&:has([data-slot="seat-summary"]):not(:has([data-slot="seat-summary"][data-place="east"])) {
+		@media (width <= 960px) {
+			--side: 50vw;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 0;
+		}
+		@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
+			--side: calc((100vw - var(--board)) / 2);
+			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) 0;
+		}
+	}
+}
+/*
+ * On a phone a sheet covers what lies at the bottom, so the keyboard and a screen reader must not reach it there.
+ * It fades as the sheet comes up, since a low sheet leaves its top in sight, and is back at once, under the sheet
+ * that slides away. Once faded it is only hidden, and not transparent too: Safari takes a tenth of a second to end
+ * a transparency, which would fall in the frame the sheet leaves on and use up most of its slide.
+ */
+@utility covered {
+	visibility: hidden;
+	animation: var(--animate-cover);
+}
+/* The hand. A tall phone still shows it over the lower sheets, but an open offer is not one. */
+@utility hand-under-sheet {
+	@variant phone {
+		main:has(
+				:is(
+					#trade-builder,
+					#discard-hand,
+					#card-choice,
+					[data-slot="own-offer"],
+					[data-slot="trade-slip"][data-asks="true"]
+				)[data-open]
+			)
+			& {
+			@apply covered;
+		}
+	}
+	@variant low {
+		main:has(:is(#card-reader, [data-slot="victims"], [data-slot="trade-slip"])[data-open]) & {
+			@apply covered;
+		}
+	}
+}
+/* The pieces. */
+@utility tray-under-sheet {
+	@variant phone {
+		main:has(
+				:is(
+					#trade-builder,
+					#discard-hand,
+					#card-choice,
+					#card-reader,
+					[data-slot="victims"],
+					[data-slot="trade-slip"],
+					[data-slot="own-offer"]
+				)[data-open]
+			)
+			& {
+			@apply covered;
+		}
+	}
+}
+/* Your row of buttons, which only the tallest sheets cover. */
+@utility buttons-under-sheet {
+	@variant phone {
+		main:has(:is(#trade-builder, #card-choice)[data-open]) & {
+			@apply covered;
+		}
+	}
+}
+/* A refused move is told at the top while a sheet is up, clear of the sheet's own controls. */
+@utility error-over-sheet {
+	@variant phone {
+		main:has(
+				:is(
+					#trade-builder,
+					#discard-hand,
+					#card-choice,
+					#card-reader,
+					[data-slot="victims"],
+					[data-slot="trade-slip"],
+					[data-slot="own-offer"]
+				)[data-open]
+			)
+			& {
+			position: fixed;
+			inset: calc(10px + env(safe-area-inset-top, 0px)) 10px auto;
+		}
+	}
+}
+/* What a press moves or paints. An outline is not among them, so the focus shows at once. */
+@utility transition-press {
+	transition-property: translate, scale, box-shadow, background-color, opacity;
+}
+/* The same for a place on the board, whose border may light up. */
+@utility transition-mark {
+	transition-property: scale, opacity, background-color, border-color;
+}
+/* Clear of the notch and the home bar. */
+@utility table-inset {
+	padding: calc(8px + env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px)
+		env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+	/* The smallest phones show the same table, drawn smaller but for the board, whose places are small already. Cards in the air are placed in window pixels. */
+	@media (width <= 350px) {
+		& > :not([data-slot="flights"], .area-board) {
+			zoom: 0.89;
+		}
+	}
+}
+@utility top-inset {
+	top: calc(10px + env(safe-area-inset-top, 0px));
+}
+/* A mat or a sheet follows the finger that drags it, and goes back when it is let go. */
+@utility dragged {
+	transform: translateY(calc(var(--drawer-swipe-movement-y, 0px) / var(--scale)));
+	transition: transform 200ms var(--ease-out);
+}
+/* On a phone a question comes up from the bottom edge, by the thumbs, and the table stays where it is. */
+@utility sheet {
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 10;
+	width: 100%;
+	max-width: 480px;
+	max-height: 88dvh;
+	margin-inline: auto;
+	padding: 14px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border-radius: 24px 24px 0 0;
+	box-shadow: var(--shadow-sheet);
+	transform: translateY(var(--drawer-swipe-movement-y, 0px));
+	transition: transform 300ms var(--ease-sheet);
+	&[data-starting-style] {
+		transform: translateY(100%);
+	}
+	/*
+	 * Down past the edge by its own height and its shadow's, and under a sheet that takes its place. The
+	 * curve it came on would have it out of sight in a third of the time, which looks like no slide at all.
+	 */
+	&[data-ending-style] {
+		z-index: 9;
+		transform: translateY(calc(100% + 16px));
+		/* It waits for the redraw that closing brings, which a phone would otherwise spend the slide on. */
+		transition: transform 280ms cubic-bezier(0.4, 0, 0.6, 1) 50ms;
+	}
+	/* Thrown away it is moving already, and a faster throw is over sooner, but never too soon to be seen leaving. */
+	&[data-swipe-dismiss] {
+		transition: transform max(240ms, calc(var(--drawer-swipe-strength) * 320ms)) ease-out;
+	}
+	/* On its side a phone has the board on the left, which stays in sight. */
+	@media (height <= 500px) and (orientation: landscape) {
+		max-width: 420px;
+		max-height: 96dvh;
+		margin-right: env(safe-area-inset-right, 0px);
+	}
+}
+/* A band across the top of a sheet, out to its edges. */
+@utility sheet-band {
+	margin: -14px -12px 0;
+}
+@utility area-north {
+	grid-area: north;
+}
+@utility area-west {
+	grid-area: west;
+}
+@utility area-east {
+	grid-area: east;
+}
+@utility area-board {
+	grid-area: board;
+}
+@utility area-mine {
+	grid-area: mine;
+}
+@utility area-bank {
+	grid-area: bank;
+}
+/* The board fills the height between the seats, and reaches a little under them. */
+@utility board-size {
+	aspect-ratio: 692 / 616;
+	width: min(100%, var(--board));
+	margin: -10px 0 -24px;
+	/* On a phone it leaves room for the seats above it and your side below, down to a size a finger can use. */
+	@media (width <= 960px) {
+		width: clamp(
+			80vw,
+			(100svh - 374px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 692 /
+				616,
+			100%
+		);
+		margin: 0;
+	}
+	@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
+		width: var(--board);
+	}
+}
+/* A mat may be wider than your side, but not than the window. */
+@utility mat-width {
+	max-width: calc(var(--window-width) - 24px);
+}
+/* Your side: your pieces, your cards, and your points. */
+@utility mine-grid {
+	grid-template-columns: minmax(300px, 1fr) minmax(0, 580px) minmax(300px, 1fr);
+	@media (960px < width <= 1340px) {
+		grid-template-columns: minmax(340px, 1fr) minmax(0, 460px) minmax(340px, 1fr);
+	}
+	@media (960px < width <= 1180px) {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+	@media (width <= 960px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* The dice and their timer lie by whoever plays, so the turn is where the dice are. */
+@utility dice-spot {
+	--x: 0px;
+	--y: 0px;
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%) translate(var(--x), var(--y));
+	transition: transform 620ms var(--ease-in-out);
+}
+/* Between the board and your hand, while they are yours to roll. Half the timer's room keeps the button itself in the middle. */
+@utility dice-roll {
+	--x: 32px;
+	--y: calc(var(--window-height) / 2 - 189px);
+}
+/* What you rolled is read where you pressed. Then the dice go to your corner. */
+@utility dice-rolled {
+	transition-delay: 500ms;
+}
+/* Leaves room below for the End turn button. */
+@utility dice-mine {
+	--x: calc(var(--window-width) / 2 - 130px);
+	--y: calc(var(--window-height) / 2 - 143px);
+	@media (960px < width <= 1180px) {
+		--x: calc(50vw - 100px);
+		--y: calc(50dvh - 293px);
+	}
+}
+/* Under the dice in your corner. It stands on its own, since they may still be on their way there. */
+@utility end-turn-spot {
+	@media (width > 960px) {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%) translate(var(--x), calc(var(--y) + 65px));
+	}
+}
+/* Under the player beside the board, in the middle of their column, and clear of their place at its tallest. */
+@utility dice-west {
+	--x: calc((var(--column) - var(--window-width)) / 2);
+	--y: 104px;
+}
+@utility dice-east {
+	--x: calc((var(--window-width) - var(--column)) / 2);
+	--y: 104px;
+}
+/* The board reaches up to the player at the top, so theirs lie under the left end of their place, along its slope. */
+@utility dice-north {
+	--x: calc(var(--board) * -0.245 - 143px);
+	--y: calc(var(--window-height) / -2 + 125px);
+	/* The side columns may leave the board less than its height would. */
+	@media (960px < width <= 1180px) {
+		--x: calc(min(var(--board), 100vw - 380px) * -0.245 - 155px);
+		--y: calc(-50dvh + 150px);
+	}
+}
+/* The dice are sized by their font: larger on the table than in a phone's narrow row. */
+@utility dice-size {
+	font-size: 54px;
+	@media (width <= 960px) {
+		font-size: 36px;
+	}
+}
+/* No dice travel on a phone, so there is nothing to wait for. */
+@utility at-once {
+	animation-delay: 0ms;
+}
+@utility roll-dice-size {
+	font-size: 40px;
+	@media (width <= 960px) {
+		font-size: 32px;
+	}
+}
+@utility home-dice {
+	font-size: 66px;
+}
+@utility grid-cols-dice {
+	grid-template-columns: auto auto;
+}
+@utility die {
+	width: 1em;
+	height: 1em;
+	padding: 0.14em;
+	border-radius: 0.24em;
+	rotate: -7deg;
+	grid-template: "p1 p2 p3" 1fr "p4 p5 p6" 1fr "p7 p8 p9" 1fr / 1fr 1fr 1fr;
+	&:last-child {
+		rotate: 5deg;
+		translate: 0 0.08em;
+	}
+}
+@utility pip {
+	width: 0.17em;
+	height: 0.17em;
+}
+
+/* The lobby on a phone, clear of the notch and the home bar. */
+@utility lobby-inset {
+	padding: calc(14px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px))
+		env(safe-area-inset-bottom, 0px) calc(14px + env(safe-area-inset-left, 0px));
+}
+
+/*
+ * The points to win, as a row of 12 pegs. The slider over them runs from the middle of the first peg to
+ * the middle of the last, so a press lands on the peg under it. Its thumb is as wide as a peg.
+ */
+@utility peg-control {
+	padding-inline: calc(100% / 24);
+}
+@utility peg-thumb {
+	left: var(--slider-thumb-position);
+	width: calc(100% / 11);
+	translate: -50% 0;
+}
+
+/* A slider's groove and knob. The knob stops short of the ends by half its width, and the paint starts there. */
+@utility groove-paint {
+	left: -14px;
+	width: calc(var(--slider-indicator-size) + 14px);
+}
+@utility groove-knob {
+	left: var(--slider-thumb-position);
+	translate: -50% -50%;
+}
+
+/* The cards a player may keep on a seven, fanned. The consumer sets each one's `--index` and the `--limit`. */
+@utility limit-fan {
+	--spread: min(8deg, 80deg / var(--limit));
+	left: calc(50% - var(--spacing) * 14.5 * 3 / 8);
+	transform-origin: 50% 230%;
+	/* A card past the limit waits under the last one. */
+	transform: rotate(
+		calc((min(var(--index), var(--limit) - 1) - (var(--limit) - 1) / 2) * var(--spread))
+	);
+	transition:
+		transform 200ms var(--ease-out),
+		opacity 120ms ease;
+}
+
+/*
+ * A pile of cards seen from above. It keeps the room of a full one, so the card at its foot never
+ * moves. Each card sets `--at`, from 0 to 3: how many steps up and to the left it lies.
+ * The consumer can set `--step`.
+ */
+@utility card-pile {
+	display: grid;
+	padding: calc(3 * var(--step, 2px)) 0 0 calc(3 * var(--step, 2px));
+}
+
+@utility pile-card {
+	grid-area: 1 / 1;
+	position: relative;
+	/* A little less than a step, so a line of each card's colour shows inside its white edge. */
+	border-width: calc(var(--step, 2px) - 0.5px);
+	box-shadow: 1px 1px 0 #3b1f2b4d;
+	translate: calc(var(--at) * -1 * var(--step, 2px)) calc(var(--at) * -1 * var(--step, 2px));
+	transition: translate 200ms var(--ease-out);
+}
+
+/* The back of a development card: a gold stone, and rays from behind it. */
+@utility dev-back {
+	background:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 40'%3E%3Cpath d='m15 9.5 7 10.5-7 10.5L8 20z' fill='%23ffd24a' stroke='%233b1f2b' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M15 9.5V20H8z' fill='%23fff0ad'/%3E%3Cpath d='M15 30.5V20h7z' fill='%23e0931f'/%3E%3C/svg%3E")
+			center / 100% 100% no-repeat,
+		repeating-conic-gradient(#9a70de 0 15deg, var(--color-dev) 15deg 30deg);
+}
+
+/* The foot of a scene darkens under the name written on it. */
+@utility name-shade {
+	background: linear-gradient(#3b1f2b00, #3b1f2bd9 52%, #3b1f2bf2);
+}
+
+/* Wide enough for the longest word, so a name of two words takes two lines and a card on top of it hides less. */
+@utility scene-name {
+	min-height: 2em;
+	max-width: 5.4em;
+}
+
+/* A note keeps the room of the longest one it can show, which the consumer gives in `data-longest`. */
+@utility longest-note {
+	display: grid;
+	&::after {
+		content: attr(data-longest);
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+}
+
+/* The robber stands by the house it may rob: the poor one, or with a friendly robber the next. */
+@utility robber-spot {
+	transform: translateX(62px);
+	transition: transform 280ms var(--ease-in-out);
+	[data-friendly="true"] & {
+		transform: translateX(212px);
+	}
+}
+
+/* An egg timer: the wedge is the time left. The consumer sets `--left`. */
+@utility wedge {
+	background: conic-gradient(var(--color-main) var(--left), #f6e3b5 0);
+}
+
+/* Card backs in another player's hand. The consumer sets each one's `--index` of `--total`. */
+@utility back-fan {
+	--spread: min(13deg, 74deg / var(--total));
+	left: calc(50% - var(--spacing) * 12.5 * 3 / 8);
+	transform-origin: 50% 170%;
+	transform: rotate(calc((var(--index) - (var(--total) - 1) / 2) * var(--spread)));
+	@media (width <= 960px) {
+		left: calc(50% - var(--spacing) * 8 * 3 / 8);
+	}
+}
+
+/* Your hand, fanned. The consumer sets each stack's `--index`, `--from-middle` and `--count`. */
+@utility held {
+	--lift: 0px;
+	z-index: calc(20 - var(--index));
+	transform: translateY(calc(var(--from-middle) * var(--from-middle) * 1.3px - var(--lift)))
+		rotate(calc(var(--from-middle) * 2.6deg));
+	transform-origin: 50% 160%;
+	transition: transform 220ms var(--ease-out);
+	@media (hover: hover) and (pointer: fine) {
+		&:has(button:hover:not([data-disabled])) {
+			--lift: 14px;
+			z-index: 21;
+		}
+	}
+	/* An offer asks for these cards. Each is edged in `--paint`, the paint of the player who asks. */
+	&[data-wanted="true"] {
+		--lift: 14px;
+		& .stacked {
+			box-shadow:
+				0 0 0 4px var(--paint),
+				0 0 0 5.5px #3b1f2b59;
+		}
+	}
+	&:has(:focus-visible) {
+		z-index: 21;
+	}
+}
+@utility stack {
+	/* As wide as `aspect-card` makes a card of the hand. */
+	--card: calc(var(--spacing) * 28 * 3 / 4);
+	--step: 13px;
+	width: calc(var(--card) + (min(var(--count), 5) - 1) * var(--step));
+	@media (960px < width <= 1340px) {
+		--card: calc(var(--spacing) * 23 * 3 / 4);
+		--step: 9px;
+	}
+	@media (width <= 960px) {
+		--card: calc(var(--spacing) * 20.5 * 3 / 4);
+		--step: 7px;
+	}
+}
+/* One card of a stack. The consumer sets its `--layer`. */
+@utility stacked {
+	left: calc(var(--layer) * var(--step));
+	width: var(--card);
+}
+
+/* Where the player who offers sits, from the mat that their offer lands as. */
+@utility from-west {
+	--from-x: calc(var(--window-width) * -0.4);
+	--from-y: calc(var(--window-height) * -0.24);
+}
+@utility from-north {
+	--from-x: 0px;
+	--from-y: calc(var(--window-height) * -0.56);
+}
+@utility from-east {
+	--from-x: calc(var(--window-width) * 0.4);
+	--from-y: calc(var(--window-height) * -0.24);
+}
+/*
+ * The cards of a trade, as large as their lane has room for, and the same size on both sides. The consumer
+ * sets `--units`, how many card widths the fuller side takes, and `--kinds`, how many piles it has.
+ */
+@utility deal-large {
+	--tallest: min(88px, var(--window-height) * 0.16);
+	--room: 344px;
+	@media (width <= 960px) {
+		--room: calc(min(100vw, 420px) - 128px);
+	}
+}
+@utility deal-small {
+	--tallest: min(54px, var(--window-height) * 0.1);
+	--room: 220px;
+	@media (width <= 960px) {
+		--room: calc(min(100vw, 420px) - 168px);
+	}
+}
+@utility deal-card {
+	height: min(var(--tallest), (var(--room) - var(--kinds) * 12px) / var(--units) * 4 / 3);
+	/* A bit over a third of the one underneath shows. */
+	& + & {
+		margin-left: calc(
+			min(var(--tallest), (var(--room) - var(--kinds) * 12px) / var(--units) * 4 / 3) * -0.4875
+		);
+	}
+}
+/* A number that is drawn and not read out, since words beside it say it. The consumer gives it in `data-count`. */
+@utility drawn-count {
+	&::before {
+		content: attr(data-count);
+	}
+}
+/* A ring in its side's colour, clear of the card. */
+@utility picked-ring {
+	@apply ring-3 ring-offset-2 ring-offset-paper;
+}
+
+/* The tag on a hand that a seven would halve. It comes up from under the cards. */
+@utility over-limit {
+	transform-origin: 0 100%;
+	transition:
+		transform 240ms var(--ease-out),
+		opacity 160ms ease;
+	@starting-style {
+		opacity: 0;
+		transform: translateY(8px) scale(0.95);
+	}
+}
+
+/* A step of the final podium. The consumer sets `--points`. */
+@utility podium-step {
+	height: calc(var(--points) * 15px);
+	transform-origin: bottom;
+}
+
+/* The news: postcards in a stack, which spreads while the pointer is over it. */
+/* News piles up at the side of the table, and hangs from the top on a phone. `--grow` is the way the pile goes. */
+@utility news-stack {
+	--grow: -1;
+	/* On the right, just above where your own dice lie. */
+	inset: auto 16px 194px auto;
+	transition: bottom 280ms var(--ease-out);
+	/* In a lower window the dice of the player on your right reach down there, and yours are gone for their turn. */
+	@media (width > 1180px) {
+		:root:has([data-slot="dice-spot"][data-place="east"]) & {
+			bottom: min(194px, var(--window-height) / 2 - 240px);
+		}
+	}
+	/* In a narrow one your dice and your place fill the right side, so the news lies on the left. */
+	@media (960px < width <= 1180px) {
+		inset: auto auto 214px 16px;
+		@media (height <= 900px) {
+			:root:has([data-slot="dice-spot"][data-place="west"]) & {
+				bottom: 16px;
+			}
+		}
+	}
+	@media (width <= 960px) {
+		--grow: 1;
+		inset: calc(10px + env(safe-area-inset-top, 0px)) 12px auto;
+		margin-inline: auto;
+	}
+	width: min(340px, var(--window-width) - 24px);
+	overflow: visible;
+	border: 0;
+	background: none;
+	padding: 0;
+}
+@utility news-card {
+	position: absolute;
+	inset: auto 0 0;
+	z-index: calc(10 - var(--toast-index, 0));
+	/* Its place in the pile, which a finger moves it from. */
+	--place: calc(var(--toast-index, 0) * var(--grow) * 10px);
+	--held-x: calc(var(--toast-swipe-movement-x, 0px) / var(--scale));
+	--held-y: calc(var(--place) + var(--toast-swipe-movement-y, 0px) / var(--scale));
+	transform: translate(var(--held-x), var(--held-y)) scale(calc(1 - var(--toast-index, 0) * 0.05));
+	transform-origin: bottom;
+	@media (width <= 960px) {
+		inset: 0 0 auto;
+		transform-origin: top;
+	}
+	transition:
+		transform 280ms var(--ease-out),
+		opacity 200ms ease;
+	&::after {
+		content: "";
+		position: absolute;
+		inset: -12px 0;
+		z-index: -1;
+	}
+	[data-expanded] > & {
+		--place: calc((var(--toast-offset-y, 0px) + var(--toast-index, 0) * 10px) * var(--grow));
+		transform: translate(var(--held-x), var(--held-y));
+	}
+	&[data-starting-style] {
+		opacity: 0;
+		transform: translateY(calc(var(--grow) * -60%));
+	}
+	&[data-ending-style] {
+		opacity: 0;
+		transition-duration: 160ms;
+	}
+	&[data-ending-style][data-swipe-direction="right"] {
+		transform: translate(110%, var(--held-y));
+	}
+	&[data-ending-style][data-swipe-direction="left"] {
+		transform: translate(-110%, var(--held-y));
+	}
+	&[data-ending-style][data-swipe-direction="up"] {
+		transform: translateY(calc(var(--held-y) - 110%));
+	}
+	&[data-limited] {
+		opacity: 0;
+	}
+}
+
+/* The open log: a few turns at once, and no taller than the room its popup has beside the title. */
+@utility log-height {
+	max-height: min(432px, var(--available-height, 100dvh) / var(--scale) - 68px);
+}
+
+/*
+ * The room's own controls stand in a column beside the table, or lie in a row where the player on the left reaches up
+ * to them. On a phone they lie in the board's two upper corners, where there is no sea: the way out and the sound on
+ * the left, and the log on the right.
+ */
+@utility corner-flow {
+	display: flex;
+	gap: 8px;
+	/* A column of one wraps into a row. A media query would not know how large the table is drawn. */
+	@media (width > 960px) {
+		flex-flow: column wrap;
+		max-height: clamp(46px, (var(--window-height) - 815px) * 999, 400px);
+	}
+	@media (width <= 960px) {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		gap: 6px;
+		padding: 2px 6px 0;
+		pointer-events: none;
+		& > * {
+			pointer-events: auto;
+		}
+		& > :nth-child(2) {
+			grid-area: 2 / 1;
+		}
+		& > :nth-child(3) {
+			grid-area: 1 / 3;
+		}
+	}
+}
+
+/* The name of a control. Once one has shown, the next comes at once. */
+@utility tip {
+	transform-origin: var(--transform-origin);
+	transition:
+		transform 125ms var(--ease-out),
+		opacity 125ms ease;
+	&[data-starting-style],
+	&[data-ending-style] {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+	&[data-instant] {
+		transition-duration: 0ms;
+	}
+}
+
+/* A popup grows out of the control that opened it. */
+@utility popup {
+	transform-origin: var(--transform-origin);
+	transition:
+		transform 200ms var(--ease-out),
+		opacity 160ms ease;
+	&[data-starting-style],
+	&[data-ending-style] {
+		opacity: 0;
+		transform: scale(0.95);
+	}
+	&[data-ending-style] {
+		transition-duration: 120ms;
+	}
+}
+
+/* The achievements page: hexagons, and the badge held up over it. */
+@utility clip-hex {
+	clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+/* The outline of a badge within its box, which leaves room for the rim's shadow. */
+@utility clip-badge {
+	clip-path: polygon(50% 3%, 94% 26%, 94% 72%, 50% 95%, 6% 72%, 6% 26%);
+}
+/* As many columns as fit, and one on a phone. */
+@utility badge-grid {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+/* Browsers that can follow the scroll light up the category in view. */
+@utility category-nav {
+	scroll-target-group: auto;
+	scrollbar-width: none;
+}
+@utility category-link {
+	transition: background-color 160ms ease;
+	&:target-current {
+		background-color: var(--color-lit);
+	}
+}
+@utility tier-plate {
+	transform: translateX(calc(var(--index) * 100%));
+}
+/* On a wide window the badge comes up in the middle, and goes faster than it came. */
+@utility badge-mat {
+	transform: translateY(calc(var(--drawer-swipe-movement-y, 0px) / var(--scale)));
+	transition:
+		transform 240ms var(--ease-out),
+		opacity 180ms ease;
+	&[data-starting-style] {
+		opacity: 0;
+		transform: translateY(12px) scale(0.96);
+	}
+	&[data-ending-style] {
+		opacity: 0;
+		transform: scale(0.98);
+		transition-duration: 140ms;
+	}
+}
+/* One band of light across the badge as it is held up, as over a foil card. */
+@utility badge-gleam {
+	background: linear-gradient(90deg, #ffffff00, #ffffff99, #ffffff00);
+	transform: translateX(-120%) skewX(-18deg);
+	animation: gleam 720ms var(--ease-in-out) 140ms;
+}
+@keyframes gleam {
+	to {
+		transform: translateX(260%) skewX(-18deg);
+	}
+}

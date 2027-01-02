@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M17 4H29L36 26L27 31Z" fill="#3f7fe6"/>
+	<clipPath id="no-medals-needed-1">
+	<path d="M17 4H29L36 26L27 31Z"/>
+	</clipPath>
+	<g clip-path="url(#no-medals-needed-1)">
+	<path d="M23 4H29L36 26L31 28Z" fill="#1f4ca3"/>
+	</g>
+	<path d="M17 4H29L36 26L27 31Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M47 4H35L28 26L37 31Z" fill="#e8503f"/>
+	<clipPath id="no-medals-needed-2">
+	<path d="M47 4H35L28 26L37 31Z"/>
+	</clipPath>
+	<g clip-path="url(#no-medals-needed-2)">
+	<path d="M41 4H47L37 31L33 28Z" fill="#a22e22"/>
+	</g>
+	<path d="M47 4H35L28 26L37 31Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M15 41a17 17 0 1 0 34 0a17 17 0 1 0 -34 0Z" fill="#ffd24a"/>
+	<clipPath id="no-medals-needed-3">
+	<path d="M15 41a17 17 0 1 0 34 0a17 17 0 1 0 -34 0Z"/>
+	</clipPath>
+	<g clip-path="url(#no-medals-needed-3)">
+	<path d="M49 24V58H21.8Q45.6 51.2 40.5 24Z" fill="#e79a22"/>
+	</g>
+	<path d="M15 41a17 17 0 1 0 34 0a17 17 0 1 0 -34 0Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M21.46 41a10.54 10.54 0 1 0 21.08 0a10.54 10.54 0 1 0 -21.08 0Z" fill="none" stroke="#b86f12" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 33L34.26 37.89L39.61 38.53L35.65 42.19L36.7 47.47L32 44.84L27.3 47.47L28.35 42.19L24.39 38.53L29.74 37.89Z" fill="#ffd24a"/>
+	<clipPath id="no-medals-needed-4">
+	<path d="M32 33L34.26 37.89L39.61 38.53L35.65 42.19L36.7 47.47L32 44.84L27.3 47.47L28.35 42.19L24.39 38.53L29.74 37.89Z"/>
+	</clipPath>
+	<g clip-path="url(#no-medals-needed-4)">
+	<path d="M32 -40H140V140H32Z" fill="#e79a22"/>
+	</g>
+	<path d="M32 33L34.26 37.89L39.61 38.53L35.65 42.19L36.7 47.47L32 44.84L27.3 47.47L28.35 42.19L24.39 38.53L29.74 37.89Z" fill="none" stroke="#2b1420" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M9 56L55 14" fill="none" stroke="#2b1420" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M9 56L55 14" fill="none" stroke="#ffffff" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M9 56L55 14" fill="none" stroke="#e8503f" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M10 53.500L53 14" fill="none" stroke="#ff9a86" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

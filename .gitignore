@@ -5,15 +5,6 @@ dist-ssr
 *.local
 .env
 .env.*
-.dev.vars
-.nitro
-.tanstack
-.wrangler
+.vite
 .alchemy
-.output
-__unconfig*
-.repos
-worker-configuration.d.ts
-local.db
-local.db-*
-data.sqld/
+.wrangler

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M8 9Q20 11 32 4Q44 11 56 9V32Q55 51 32 61Q9 51 8 32Z" fill="#e8503f"/>
+	<clipPath id="true-colors-1">
+	<path d="M8 9Q20 11 32 4Q44 11 56 9V32Q55 51 32 61Q9 51 8 32Z"/>
+	</clipPath>
+	<g clip-path="url(#true-colors-1)">
+	<path d="M32 0H64V32H32Z" fill="#3f7fe6"/>
+	<path d="M0 32H32V64H0Z" fill="#f58a1f"/>
+	<path d="M32 32H64V64H32Z" fill="#ffffff"/>
+	<path d="M46 0H64V32H52Q54 16 46 0Z" fill="#1f4ca3"/>
+	<path d="M52 32H64V64H30Q50 52 52 32Z" fill="#cdd2e0"/>
+	<path d="M32 2V62M6 32H58" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M12 28V14Q20 14 28 10" fill="none" stroke="#ff9a86" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M8 9Q20 11 32 4Q44 11 56 9V32Q55 51 32 61Q9 51 8 32Z" fill="none" stroke="#2b1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 19L35.39 26.34L43.41 27.29L37.48 32.78L39.05 40.71L32 36.76L24.95 40.71L26.52 32.78L20.59 27.29L28.61 26.34Z" fill="#ffd24a"/>
+	<clipPath id="true-colors-2">
+	<path d="M32 19L35.39 26.34L43.41 27.29L37.48 32.78L39.05 40.71L32 36.76L24.95 40.71L26.52 32.78L20.59 27.29L28.61 26.34Z"/>
+	</clipPath>
+	<g clip-path="url(#true-colors-2)">
+	<path d="M32 -40H140V140H32Z" fill="#e79a22"/>
+	</g>
+	<path d="M32 19L35.39 26.34L43.41 27.29L37.48 32.78L39.05 40.71L32 36.76L24.95 40.71L26.52 32.78L20.59 27.29L28.61 26.34Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

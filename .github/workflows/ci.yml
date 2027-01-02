@@ -4,30 +4,205 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sweep: ${{ steps.plan.outputs.sweep }}
+      build: ${{ steps.plan.outputs.build }}
+      has_unit: ${{ steps.plan.outputs.has_unit }}
+      ci_tests: ${{ steps.plan.outputs.ci_tests }}
+      lint_tests: ${{ steps.plan.outputs.lint_tests }}
+      devtools_tests: ${{ steps.plan.outputs.devtools_tests }}
+      unit_packages: ${{ steps.plan.outputs.unit_packages }}
+      integ: ${{ steps.plan.outputs.integ }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      has_browsers: ${{ steps.plan.outputs.has_browsers }}
+      browsers: ${{ steps.plan.outputs.browsers }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v7.0.1
         with:
-          bun-version: 1.4.2
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node tools/ci/plan.mjs
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+  check:
+    name: Check & Build
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.3
+        with:
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - run: vp check --deny-warnings
+      - if: ${{ !cancelled() && needs.plan.outputs.build == 'true' }}
+        run: vpr build
 
-      - name: Format
-        run: bun run fmt:check
+  unit:
+    name: Unit tests
+    needs: plan
+    if: needs.plan.outputs.has_unit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SETTLE_TEST_SWEEP: ${{ needs.plan.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.3
+        with:
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - if: ${{ !cancelled() && needs.plan.outputs.ci_tests == 'true' }}
+        run: vpr test:ci
+      - if: ${{ !cancelled() && needs.plan.outputs.lint_tests == 'true' }}
+        run: vpr test:lint
+      - if: ${{ !cancelled() && needs.plan.outputs.devtools_tests == 'true' }}
+        run: vpr test:devtools
+      - if: ${{ !cancelled() && needs.plan.outputs.unit_packages != '' }}
+        env:
+          UNIT_PACKAGES: ${{ needs.plan.outputs.unit_packages }}
+        run: |
+          filters=()
+          for pkg in $UNIT_PACKAGES; do
+            filters+=(--filter "$pkg")
+          done
+          vp run "${filters[@]}" test
 
-      - name: Lint
-        run: bun run lint
+  integ:
+    name: Server integration
+    needs: plan
+    if: needs.plan.outputs.integ == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.3
+        with:
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      # The integration suite starts the whole stack, whose accounts live in a local database.
+      - run: tools/ci/install-sqld.sh
+      - run: vpr test:integ
 
-      - name: Typecheck
-        run: bun run typecheck
+  e2e:
+    name: In-process E2E
+    needs: plan
+    if: needs.plan.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SETTLE_TEST_SWEEP: ${{ needs.plan.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.3
+        with:
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - run: vpr test:e2e
 
-      - name: Test
-        run: bun run test
+  browsers:
+    name: Browser (${{ matrix.target }})
+    needs: plan
+    if: needs.plan.outputs.has_browsers == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.plan.outputs.browsers) }}
+    # The browsers and the system packages they need, already installed: Ubuntu's package mirror is at times
+    # too slow to finish in the job's time. The version must be the one of `playwright-core`.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-resolute
+      # The runner's own user, who owns the home folder. Firefox does not start as root in another user's.
+      options: --user 1001 --ipc=host
+      # The image has no `xz`, which unpacks the database server, so it borrows the runner's. Both are Ubuntu 26.04.
+      volumes:
+        - /usr/bin/xz:/usr/bin/xz:ro
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.3
+        with:
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - run: tools/ci/install-sqld.sh
+      - run: vpr test:browsers ${{ matrix.target }}
+        env:
+          ROOM_EVIDENCE: /tmp/browsers
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: browser-${{ matrix.target }}
+          path: /tmp/browsers
+          retention-days: 7
+
+  ci:
+    name: CI
+    if: always()
+    needs: [plan, check, unit, integ, e2e, browsers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify CI results
+        env:
+          PLAN: ${{ needs.plan.result }}
+          CHECK: ${{ needs.check.result }}
+          UNIT: ${{ needs.unit.result }}
+          INTEG: ${{ needs.integ.result }}
+          E2E: ${{ needs.e2e.result }}
+          BROWSERS: ${{ needs.browsers.result }}
+        run: |
+          node -e '
+            const outcomes = {
+              plan: process.env.PLAN,
+              check: process.env.CHECK,
+              unit: process.env.UNIT,
+              integ: process.env.INTEG,
+              e2e: process.env.E2E,
+              browsers: process.env.BROWSERS,
+            }
+            const ok =
+              outcomes.plan === "success" &&
+              outcomes.check === "success" &&
+              Object.values(outcomes).every(result => result === "success" || result === "skipped")
+            if (!ok) {
+              console.error("CI failed:", outcomes)
+              process.exit(1)
+            }
+            console.log("CI passed:", outcomes)
+          '

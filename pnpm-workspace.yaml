@@ -1,0 +1,22 @@
+packages:
+  - apps/*
+  - packages/*
+  - tests/*
+
+overrides:
+  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vitest@*: 5.1.2
+
+# pnpm 12 refuses versions published less than a day ago. These exact versions were that new when
+# they were locked; remove each line at its next upgrade.
+minimumReleaseAgeExclude:
+  - "@effect/platform-browser@4.2.3"
+  - "@effect/platform-node-shared@4.2.3"
+  - "@effect/platform-node@4.2.3"
+  - "@effect/ui-devtools@4.2.3"
+  - "@effect/vitest@4.2.3"
+  - effect@4.2.3
+
+allowBuilds:
+  esbuild: false
+  workerd: false

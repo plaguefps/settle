@@ -101,10 +101,11 @@ const line = cva(
 	},
 )
 
-/** Whether the table says enough by itself: your pieces and cards are lit, or a mat asks the question. */
+/** Whether the table says enough by itself: your pieces and cards are lit, or a button or a mat asks the question. */
 const isPlain = ({ table, ui }: Screen) =>
 	table.kind === "playing" &&
 	((table.view.turn.kind === "actions" && Option.isNone(ui.buildKind)) ||
+		table.view.turn.kind === "awaiting-roll" ||
 		table.view.turn.kind === "discarding" ||
 		table.view.turn.kind === "choosing-victim" ||
 		table.view.turn.kind === "offering")

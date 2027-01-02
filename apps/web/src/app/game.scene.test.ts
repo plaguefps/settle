@@ -1133,16 +1133,8 @@ describe("the bank and the pieces left", () => {
 
 		// A rejected fixture action must abort the test.
 		if (built.kind !== "accepted") throw new Error(built.reason.kind)
-		const room = fakeRoom(playing(built.game))
 
-		tab(room, "A", s => s.pipe(showsLeft(13, 4, 3)))
-
-		// The others read the same counts at that seat's place.
-		tab(room, "B", s =>
-			s
-				.expect(css(`${panel("A")} [data-slot="pieces-left"]`))
-				.toHaveText("13 roads4 settlements3 cities"),
-		)
+		tab(fakeRoom(playing(built.game)), "A", s => s.pipe(showsLeft(13, 4, 3)))
 	})
 })
 

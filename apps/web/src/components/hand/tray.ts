@@ -14,10 +14,17 @@ import { type Screen } from "../../app/table/screen"
 import { pieceArt } from "../../canvas/solids"
 import { covers } from "../../lib/cards"
 import { cn } from "../../lib/cn"
-import { type Player, pieces } from "../table/seats"
+import { type Player } from "../table/seats"
 import { glyph } from "../ui/glyph"
 import { pressable, unavailable } from "../ui/pressable"
 import { cardFace, countChip, focusRing, held } from "../ui/styles"
+
+/** The pieces a seat builds. */
+const pieces = [
+	{ kind: "road", name: "Road", supply: "roads" },
+	{ kind: "settlement", name: "Settlement", supply: "settlements" },
+	{ kind: "city", name: "City", supply: "cities" },
+] as const
 
 type ActionsTurn = Extract<PlayerTurn, { kind: "actions" }>
 

@@ -54,13 +54,20 @@ const awards: ReadonlyArray<Award> = [
 ]
 
 /** An engraved plaque, which moves to whoever leads. It is not a button, so it has no side to press. */
+const plaque = cn(
+	"flex min-h-8 items-center justify-between gap-3 rounded-md bg-plaque px-2.25 text-15 font-bold whitespace-nowrap text-plaque-ink shadow-plaque phone:min-h-5.5 phone:gap-1 phone:px-1.5 phone:text-13",
+)
+
+/** A race's share of the foot of a player's chip. The one they lead is engraved like its plaque. */
 const race = cva(
-	"flex items-center justify-between gap-3 px-2.25 text-15 whitespace-nowrap phone:gap-1 phone:px-1.5 phone:text-13",
+	"flex min-h-6.5 flex-auto items-center justify-between gap-2 rounded-lg px-2 text-15 whitespace-nowrap transition-colors duration-200 phone:min-h-5.5 phone:flex-1 phone:gap-1 phone:rounded-md phone:px-1.25 phone:text-13",
 	{
 		variants: {
-			won: {
-				true: "min-h-8 rounded-md bg-plaque font-bold text-plaque-ink shadow-plaque phone:min-h-5.5",
-				false: "min-h-6.5 font-semibold text-faded phone:min-h-5.5",
+			standing: {
+				won: "bg-plaque font-bold text-plaque-ink shadow-plaque",
+				open: "bg-ink/5 font-semibold text-faded",
+				/** On the dark chip of a player whom the game waits on. */
+				openOnInk: "bg-white/10 font-semibold text-white/80",
 			},
 		},
 	},
@@ -68,21 +75,16 @@ const race = cva(
 
 type RacesOfInput<M> = {
 	readonly seat: Races
-	/** Whether a phone shows them side by side, under a player's name. */
-	readonly abreast: boolean
+	/** Whether the chip they stand on is dark, as it is while the game waits on its player. */
+	readonly active: boolean
 	readonly h: Html.H<M>
 }
 
-/** Both races of one seat. The one it leads becomes the award, worth 2 points. */
-export const racesOf = <M>({ seat, abreast, h }: RacesOfInput<M>) =>
+/** Both races of one seat, along the foot of its chip. The one it leads becomes the award, worth 2 points. */
+export const racesOf = <M>({ seat, active, h }: RacesOfInput<M>) =>
 	h.ul
 		.attr("aria-label", "Awards")
-		.class(
-			cn(
-				"grid min-w-34.5 gap-1.25 phone:min-w-0 phone:gap-0.5",
-				abreast && "phone:grid-flow-col phone:gap-0",
-			),
-		)
+		.class(cn("flex gap-1 px-1 pb-1 phone:gap-0.5 phone:px-0.75 phone:pb-0.75"))
 		.children(
 			...Array.map(awards, award => {
 				const won = award.heldBy(seat)
@@ -91,7 +93,7 @@ export const racesOf = <M>({ seat, abreast, h }: RacesOfInput<M>) =>
 					.key(award.slot)
 					.attr("data-race", award.card)
 					.attr("data-award", won ? "won" : "open")
-					.class(race({ won }))
+					.class(race({ standing: won ? "won" : active ? "openOnInk" : "open" }))
 					.children(
 						h.span.children(
 							...(won
@@ -110,7 +112,7 @@ type PlaqueInput<M> = { readonly card: AwardCard; readonly h: Html.H<M> }
 
 /** The plaque of an award, with its name. */
 export const awardPlaque = <M>({ card, h }: PlaqueInput<M>) =>
-	h.span.class(cn(race({ won: true }), "inline-flex")).children(
+	h.span.class(cn(plaque, "inline-flex")).children(
 		...Array.map(
 			Array.filter(awards, award => award.card === card),
 			({ title }) => title,
@@ -147,7 +149,7 @@ export const openAwards = <M>({ seats, flights, h }: OpenAwardsInput<M>) =>
 						.key(award.slot)
 						.attr("data-slot", "open-award")
 						.attr("data-race", award.card)
-						.class(cn(race({ won: true }), away && "invisible"))
+						.class(cn(plaque, away && "invisible"))
 						.children(
 							h.span.children(award.title),
 							h.span.class(cn("font-medium")).children(`from ${award.from}`),

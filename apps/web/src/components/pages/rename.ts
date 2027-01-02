@@ -74,12 +74,12 @@ export const renamePopover = ({ name, renaming, h }: RenameInput) => {
 						h.span.class(cn("sr-only")).children(", change your name"),
 					),
 				popover.portal(h.div)?.children(
-					popover.positioner(h.div.class(cn("z-10"))).children(
+					popover.positioner(h.div.class(cn("z-10 in-window-pixels"))).children(
 						popover
 							.popup(
 								h.div
 									.attr("aria-label", "Change your name")
-									.class(cn(paper, "popup mat-width w-72 px-4.5 py-4 outline-none")),
+									.class(cn(paper, "popup to-scale mat-width w-72 px-4.5 py-4 outline-none")),
 							)
 							.children(
 								nameField({

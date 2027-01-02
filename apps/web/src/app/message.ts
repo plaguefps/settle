@@ -3,6 +3,7 @@ import { MessageId, RoomCode, RoomSettings, ServerMessage } from "@settle/protoc
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Volume } from "../audio/settings"
+import { ScaleChoice, ScaleStep } from "../display/settings"
 import { CornerControl } from "./corner"
 import { BoardAttempt } from "./table/board-attempt"
 
@@ -79,6 +80,10 @@ export const Message = UiSchema.TaggedEnum({
 	/** The slider was let go, so its volume is heard once. */
 	ReleasedVolume: {},
 	ToggledMute: { muted: Schema.Boolean },
+	ToggledScale: { open: Schema.Boolean },
+	ChoseScale: { choice: ScaleChoice },
+	/** The window came to have room for the interface at this step, or no longer has. */
+	FittedScale: { step: ScaleStep, fits: Schema.Boolean },
 	/** Signing in or out went wrong, and why. */
 	FailedAccount: { text: Schema.String },
 	CopiedInvite: { copied: Schema.Boolean },

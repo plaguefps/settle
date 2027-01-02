@@ -6,6 +6,8 @@ import { codeOf } from "./app/application"
 import { browserAudioLayer } from "./audio/player"
 import { readSound } from "./audio/settings"
 import { Shell } from "./components/layout/shell"
+import { browserDisplayLayer } from "./display/display"
+import { readScale } from "./display/settings"
 import "./style.css"
 
 const platform = Layer.mergeAll(
@@ -26,16 +28,17 @@ const takeSignInError = Effect.sync(() => {
 })
 
 const Game = Effect.all(
-	{ sound: readSound, signInError: takeSignInError },
+	{ sound: readSound, scale: readScale, signInError: takeSignInError },
 	{ concurrency: 1 },
 ).pipe(
-	Effect.map(({ sound, signInError }) =>
+	Effect.map(({ sound, scale, signInError }) =>
 		BrowserHost.mount(
 			Shell,
 			{
 				origin: window.location.origin,
 				code: codeOf(window.location.pathname),
 				sound,
+				scale,
 				signInError,
 			},
 			document.getElementById("root")!,
@@ -43,7 +46,6 @@ const Game = Effect.all(
 	),
 	Layer.unwrap,
 	Layer.provide(browserAudioLayer),
-	Layer.provide(platform),
 )
 
 /** Loaded on its own, so that a game never waits for sixty badges. */
@@ -56,4 +58,10 @@ const Achievements = Effect.promise(() => import("./components/pages/achievement
 
 const Main = /^\/achievements\/?$/.test(window.location.pathname) ? Achievements : Game
 
-Main.pipe(Layer.launch, Effect.runFork)
+Main.pipe(
+	// It sets the scale of either page before that page is drawn.
+	Layer.provide(browserDisplayLayer),
+	Layer.provide(platform),
+	Layer.launch,
+	Effect.runFork,
+)

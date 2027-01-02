@@ -11,6 +11,7 @@ import {
 	Schema,
 	String as Str,
 } from "effect"
+import { factorOf, fitsQuery, ScaleStep } from "../src/display/settings.ts"
 import { httpsFront } from "./harness/https-front.mjs"
 
 const require = createRequire(import.meta.url)
@@ -1106,6 +1107,8 @@ const findSeven = (seats, count) =>
 				assert.equal(rerolls, 0, "a seven resolves without a reroll")
 				yield* assertPrivate(seats)
 				yield* p(() => page.screenshot({ path: `${evidence}/seven-${count}.png`, fullPage: true }))
+
+				if (browserName === "chromium" && count === 4) yield* nothingTouches(actor)
 				yield* endTurn(page)
 				process.stdout.write(
 					`PASS ${count}-seat seven: discards in each owing tab, ${count === 3 ? "canvas" : "keyboard"} robber, victim, next roll\n`,
@@ -1119,6 +1122,194 @@ const findSeven = (seats, count) =>
 		}
 
 		assert.fail("no seven within 80 real rolls")
+	})
+
+/** The same view with the most a table can hold: full hands, every count in two digits, an award at the top, and names as long as `named` lets them be. */
+const crowded = (frame, { named, rolling }) => {
+	const { view } = frame.stage
+	const mine = view.own.id
+	const top = ids[(ids.indexOf(mine) + 2) % 4]
+
+	return {
+		...frame,
+		...(named && {
+			bots: [],
+			absent: Array.filter(ids, id => id !== mine),
+			profiles: Array.map(ids, seat => ({
+				seat,
+				name: Str.slice(0, 64)(Str.repeat(3)("Wilhelmina Featherstonehaugh ")),
+				avatar: { _tag: "None" },
+				guest: false,
+			})),
+		}),
+		stage: {
+			...frame.stage,
+			view: {
+				...view,
+				...(rolling && {
+					phase: { kind: "awaiting-roll", seat: mine },
+					turn: {
+						kind: "awaiting-roll",
+						roll: { kind: "roll", expected: view.turn.endTurn.expected },
+						plays: [],
+					},
+				}),
+				own: { ...view.own, hand: Record.map(empty(), () => 5) },
+				seats: Array.map(view.seats, seat => ({
+					...seat,
+					handCount: seat.id === mine ? 25 : 19,
+					developmentCount: seat.id === mine ? 0 : 5,
+					roadLength: 15,
+					playedKnights: 14,
+					points: 12,
+					longestRoad: seat.id === top,
+					largestArmy: seat.id === top,
+					supply: { settlements: 5, roads: 15, cities: 4 },
+				})),
+			},
+		},
+	}
+}
+
+/** Everything that lies on the table around the board, by what a failure calls it. */
+const onTable = {
+	"your place": "[data-slot=seat-summary]:not([data-place])",
+	"the left player": "[data-slot=seat-summary][data-place=west]",
+	"the top player": "[data-slot=seat-summary][data-place=north]",
+	"the right player": "[data-slot=seat-summary][data-place=east]",
+	"the dice": "[data-slot=dice-spot]",
+	"the bank": "[data-slot=bank]",
+	"the corner": "[data-slot=corner]",
+	"your hand": "[data-slot=hand]",
+	"your pieces": "[aria-label='Pieces and prices']",
+}
+
+/** The box of each thing in sight within `selector`: its buttons, its awards, and whatever holds nothing else. */
+const boxesIn = (page, selector) =>
+	p(() =>
+		page.locator(selector).evaluate(place => {
+			const boxes = []
+
+			const parts = place.querySelectorAll(
+				"button, [data-award=won], [data-slot=dice], :not(svg *):not(:has(*))",
+			)
+
+			for (const part of place.matches("button") === true ? [place] : parts) {
+				const { left, right, top, bottom, width } = part.getBoundingClientRect()
+				const seen = part.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+
+				// What only a screen reader reads is a pixel wide.
+				if (seen === true && width > 2) boxes.push({ left, right, top, bottom })
+			}
+
+			return boxes
+		}),
+	)
+
+const distance = (a, b) =>
+	Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom)
+
+/** What lies less than `least` pixels from something else on the table, or outside the window. */
+const touching = (page, { width, height, least, onTable: lying }) =>
+	Effect.gen(function* () {
+		const found = []
+		const before = []
+
+		for (const [name, selector] of Record.toEntries(lying)) {
+			const boxes = yield* boxesIn(page, selector)
+			assert.ok(boxes.length > 0, `${name} is on the table`)
+
+			if (
+				Array.some(
+					boxes,
+					box => box.left < 0 || box.top < 0 || box.right > width || box.bottom > height,
+				)
+			)
+				found.push(`${name} leaves the window`)
+
+			for (const other of before)
+				if (Array.some(boxes, a => Array.some(other.boxes, b => distance(a, b) < least)))
+					found.push(`${name} touches ${other.name}`)
+
+			before.push({ name, boxes })
+		}
+
+		return found
+	})
+
+/**
+ * Nothing on the table touches at any size the player may choose, in the least window that offers it. The layout
+ * depends on the window and the scale alone,  * depends on the window and the scale alone, so a larger window has more room. A second tab of the seat in turn
+ * shows the room's own view with the most it can hold, before its roll and after.
+ */
+const nothingTouches = ({ context, page: own }) =>
+	Effect.gen(function* () {
+		assert.equal(viewOf(own).turn.kind, "actions", "the seat may trade and end its turn")
+
+		for (const state of [
+			{ named: false, rolling: false },
+			{ named: true, rolling: false },
+			{ named: true, rolling: true },
+		]) {
+			const name = `${state.named ? "long" : "short"}-${state.rolling ? "roll" : "trade"}`
+			const page = yield* p(() => context.newPage())
+			yield* p(() =>
+				page.routeWebSocket(/\/api\/rooms\//, socket => {
+					const room = socket.connectToServer()
+					room.onMessage(message => {
+						const frame = decode(String(message))
+						socket.send(
+							frame.kind === "snapshot" && frame.stage.kind === "playing"
+								? toJson(crowded(frame, state))
+								: message,
+						)
+					})
+				}),
+			)
+			// A choice stands in a window too small for it, which draws the largest step it has room for.
+			yield* p(() => page.addInitScript(() => localStorage.setItem("settle:scale", '"2.5"')))
+			yield* p(() => page.goto(own.url()))
+			yield* p(() => page.locator(state.rolling ? "#roll" : "#end-turn").waitFor())
+			yield* p(() =>
+				page.addStyleTag({
+					content:
+						"*, ::before, ::after { transition: none !important; animation: none !important }",
+				}),
+			)
+
+			for (const step of ScaleStep.literals) {
+				const [width, height = 620] = Array.map(
+					Array.fromIterable(Str.matchAll(/>= ([\d.]+)px/g)(fitsQuery(step))),
+					match => Math.ceil(Number(match[1])),
+				)
+
+				yield* p(() => page.setViewportSize({ width, height }))
+				yield* p(() =>
+					page.waitForFunction(
+						scale => document.documentElement.style.getPropertyValue("--scale") === scale,
+						String(factorOf(step)),
+					),
+				)
+
+				const found = yield* touching(page, {
+					width,
+					height,
+					least: 4 * factorOf(step),
+					// The button that rolls holds the dice. The one that ends the turn stands on its own.
+					onTable: state.rolling ? onTable : { ...onTable, "End turn": "#end-turn" },
+				})
+
+				yield* p(() => page.screenshot({ path: `${evidence}/size-${step}-${name}.png` }))
+				assert.deepEqual(found, [], `nothing touches at ${step} in ${width} by ${height}, ${name}`)
+			}
+
+			yield* p(() => page.evaluate(() => localStorage.removeItem("settle:scale")))
+			yield* p(() => page.close())
+		}
+
+		process.stdout.write(
+			`PASS sizes: nothing touches at ${Array.join(ScaleStep.literals, ", ")} in the least window of each\n`,
+		)
 	})
 
 const setupJourney = browser =>

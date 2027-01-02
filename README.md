@@ -51,6 +51,8 @@ For keyboard play, focus moves to the board's places when it is your turn. Press
 
 The loudspeaker in the corner opens the volume of the sound effects and a mute. ArrowUp and ArrowDown change the volume from anywhere in a room.
 
+On a large window the whole interface is drawn larger, and on a small laptop a little smaller. The tile with two arrows in the corner sets how much: **Auto**, which suits the window and never makes the board smaller, or a fixed size from 0.9× to 2.5×. It lists only the sizes at which nothing on the table touches, and a window with one such size has no tile. The browser remembers the choice.
+
 Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately.
 
 ## Turns

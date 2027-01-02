@@ -133,12 +133,12 @@ export const soundPopover = ({
 					.portal(h.div)
 					?.children(
 						popover
-							.positioner(h.div.class(cn("z-10")))
+							.positioner(h.div.class(cn("z-10 in-window-pixels")))
 							.children(
 								popover
 									.popup(
 										h.div.class(
-											cn(paper, "popup mat-width w-72 px-4.5 pt-3.5 pb-2.5 outline-none"),
+											cn(paper, "popup to-scale mat-width w-72 px-4.5 pt-3.5 pb-2.5 outline-none"),
 										),
 									)
 									.children(

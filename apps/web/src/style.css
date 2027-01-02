@@ -97,9 +97,9 @@
 	--text-30: 30px;
 	--text-40: 40px;
 	--text-56: 56px;
-	--text-lead: clamp(21px, 1.9vw, 27px);
-	--text-title: clamp(46px, 7vw, 92px);
-	--text-display: clamp(88px, 12vw, 184px);
+	--text-lead: clamp(21px, var(--window-width) * 0.019, 27px);
+	--text-title: clamp(46px, var(--window-width) * 0.07, 92px);
+	--text-display: clamp(88px, var(--window-width) * 0.12, 184px);
 
 	/* Every card on the table has this shape, whatever its size. */
 	--aspect-card: 3 / 4;
@@ -375,6 +375,19 @@
 }
 
 @layer base {
+	/*
+	 * How many times its usual size the page is drawn, which `display.ts` sets, and the window as the page
+	 * measures it. Only a wide window is ever scaled, so the rules for a smaller one may use its own units.
+	 */
+	:root {
+		--scale: 1;
+		--window-width: calc(100vw / var(--scale));
+		--window-height: calc(100dvh / var(--scale));
+	}
+	#root {
+		zoom: var(--scale);
+	}
+
 	html {
 		-webkit-tap-highlight-color: transparent;
 		-webkit-text-size-adjust: 100%;
@@ -451,11 +464,33 @@
 	transform-origin: 50% 50%;
 }
 
+@utility h-window {
+	height: var(--window-height);
+}
+@utility min-h-window {
+	min-height: var(--window-height);
+}
+/* A popup is placed in window pixels, so its place is not scaled, and what it holds is scaled again. */
+@utility in-window-pixels {
+	zoom: calc(1 / var(--scale));
+}
+@utility to-scale {
+	zoom: var(--scale);
+}
+
 /* The checked cloth. */
 @utility checked {
 	background-image:
-		repeating-linear-gradient(90deg, #f0b52c40 0 56px, #0000 56px 112px),
-		repeating-linear-gradient(0deg, #f0b52c40 0 56px, #0000 56px 112px);
+		repeating-linear-gradient(
+			90deg,
+			#f0b52c40 0 calc(56px * var(--scale)),
+			#0000 calc(56px * var(--scale)) calc(112px * var(--scale))
+		),
+		repeating-linear-gradient(
+			0deg,
+			#f0b52c40 0 calc(56px * var(--scale)),
+			#0000 calc(56px * var(--scale)) calc(112px * var(--scale))
+		);
 }
 
 /* Light on a resource card, from the upper left. */
@@ -521,7 +556,7 @@
 	}
 }
 @utility home-island {
-	width: min(122%, (100dvh - 56px) * 692 / 616);
+	width: min(122%, (var(--window-height) - 56px) * 692 / 616);
 	aspect-ratio: 692 / 616;
 	margin-left: -2%;
 	@media (width <= 960px) {
@@ -551,6 +586,15 @@
 	max-width: calc(var(--side) - 111px - var(--beside, 0px));
 	@media (width <= 960px) {
 		max-width: 100%;
+	}
+	/* At the top the place lies in the middle with the bank to its right, so the name leaves room for both. */
+	@media (width > 1340px) {
+		[data-place="north"] & {
+			max-width: min(
+				var(--side) - 111px - var(--beside, 0px),
+				var(--window-width) - 1228px - var(--beside, 0px)
+			);
+		}
 	}
 }
 
@@ -584,9 +628,9 @@
 
 @utility table-grid {
 	/* The widest board the window's height allows, a side column, and the room from the window's edge to the board. */
-	--board: calc((max(100dvh, 560px) - 264px) * 692 / 616);
-	--column: max(205px, (100vw - 960px) / 2);
-	--side: max(var(--column), (100vw - var(--board)) / 2);
+	--board: calc((max(var(--window-height), 560px) - 264px) * 692 / 616);
+	--column: max(205px, (var(--window-width) - 960px) / 2);
+	--side: max(var(--column), (var(--window-width) - var(--board)) / 2);
 	@media (960px < width <= 1180px) {
 		--column: 190px;
 	}
@@ -734,7 +778,7 @@
 }
 /* A mat or a sheet follows the finger that drags it, and goes back when it is let go. */
 @utility dragged {
-	transform: translateY(var(--drawer-swipe-movement-y, 0px));
+	transform: translateY(calc(var(--drawer-swipe-movement-y, 0px) / var(--scale)));
 	transition: transform 200ms var(--ease-out);
 }
 /* On a phone a question comes up from the bottom edge, by the thumbs, and the table stays where it is. */
@@ -820,7 +864,7 @@
 }
 /* A mat may be wider than your side, but not than the window. */
 @utility mat-width {
-	max-width: calc(100vw - 24px);
+	max-width: calc(var(--window-width) - 24px);
 }
 /* Your side: your pieces, your cards, and your points. */
 @utility mine-grid {
@@ -849,7 +893,7 @@
 /* Between the board and your hand, while they are yours to roll. Half the timer's room keeps the button itself in the middle. */
 @utility dice-roll {
 	--x: 32px;
-	--y: calc(50dvh - 189px);
+	--y: calc(var(--window-height) / 2 - 189px);
 }
 /* What you rolled is read where you pressed. Then the dice go to your corner. */
 @utility dice-rolled {
@@ -857,8 +901,8 @@
 }
 /* Leaves room below for the End turn button. */
 @utility dice-mine {
-	--x: calc(50vw - 130px);
-	--y: calc(50dvh - 143px);
+	--x: calc(var(--window-width) / 2 - 130px);
+	--y: calc(var(--window-height) / 2 - 143px);
 	@media (960px < width <= 1180px) {
 		--x: calc(50vw - 100px);
 		--y: calc(50dvh - 293px);
@@ -875,17 +919,17 @@
 }
 /* Under the player beside the board, in the middle of their column, and clear of their place at its tallest. */
 @utility dice-west {
-	--x: calc((var(--column) - 100vw) / 2);
+	--x: calc((var(--column) - var(--window-width)) / 2);
 	--y: 104px;
 }
 @utility dice-east {
-	--x: calc((100vw - var(--column)) / 2);
+	--x: calc((var(--window-width) - var(--column)) / 2);
 	--y: 104px;
 }
 /* The board reaches up to the player at the top, so theirs lie under the left end of their place, along its slope. */
 @utility dice-north {
 	--x: calc(var(--board) * -0.245 - 143px);
-	--y: calc(-50dvh + 125px);
+	--y: calc(var(--window-height) / -2 + 125px);
 	/* The side columns may leave the board less than its height would. */
 	@media (960px < width <= 1180px) {
 		--x: calc(min(var(--board), 100vw - 380px) * -0.245 - 155px);
@@ -1098,30 +1142,30 @@
 
 /* Where the player who offers sits, from the mat that their offer lands as. */
 @utility from-west {
-	--from-x: -40vw;
-	--from-y: -24vh;
+	--from-x: calc(var(--window-width) * -0.4);
+	--from-y: calc(var(--window-height) * -0.24);
 }
 @utility from-north {
 	--from-x: 0px;
-	--from-y: -56vh;
+	--from-y: calc(var(--window-height) * -0.56);
 }
 @utility from-east {
-	--from-x: 40vw;
-	--from-y: -24vh;
+	--from-x: calc(var(--window-width) * 0.4);
+	--from-y: calc(var(--window-height) * -0.24);
 }
 /*
  * The cards of a trade, as large as their lane has room for, and the same size on both sides. The consumer
  * sets `--units`, how many card widths the fuller side takes, and `--kinds`, how many piles it has.
  */
 @utility deal-large {
-	--tallest: min(88px, 16dvh);
+	--tallest: min(88px, var(--window-height) * 0.16);
 	--room: 344px;
 	@media (width <= 960px) {
 		--room: calc(min(100vw, 420px) - 128px);
 	}
 }
 @utility deal-small {
-	--tallest: min(54px, 10dvh);
+	--tallest: min(54px, var(--window-height) * 0.1);
 	--room: 220px;
 	@media (width <= 960px) {
 		--room: calc(min(100vw, 420px) - 168px);
@@ -1175,7 +1219,7 @@
 	/* In a lower window the dice of the player on your right reach down there, and yours are gone for their turn. */
 	@media (width > 1180px) {
 		:root:has([data-slot="dice-spot"][data-place="east"]) & {
-			bottom: min(194px, 50dvh - 240px);
+			bottom: min(194px, var(--window-height) / 2 - 240px);
 		}
 	}
 	/* In a narrow one your dice and your place fill the right side, so the news lies on the left. */
@@ -1192,7 +1236,7 @@
 		inset: calc(10px + env(safe-area-inset-top, 0px)) 12px auto;
 		margin-inline: auto;
 	}
-	width: min(340px, calc(100vw - 24px));
+	width: min(340px, var(--window-width) - 24px);
 	overflow: visible;
 	border: 0;
 	background: none;
@@ -1204,8 +1248,8 @@
 	z-index: calc(10 - var(--toast-index, 0));
 	/* Its place in the pile, which a finger moves it from. */
 	--place: calc(var(--toast-index, 0) * var(--grow) * 10px);
-	--held-x: var(--toast-swipe-movement-x, 0px);
-	--held-y: calc(var(--place) + var(--toast-swipe-movement-y, 0px));
+	--held-x: calc(var(--toast-swipe-movement-x, 0px) / var(--scale));
+	--held-y: calc(var(--place) + var(--toast-swipe-movement-y, 0px) / var(--scale));
 	transform: translate(var(--held-x), var(--held-y)) scale(calc(1 - var(--toast-index, 0) * 0.05));
 	transform-origin: bottom;
 	@media (width <= 960px) {
@@ -1249,7 +1293,7 @@
 
 /* The open log: a few turns at once, and no taller than the room its popup has beside the title. */
 @utility log-height {
-	max-height: min(432px, var(--available-height, 100dvh) - 68px);
+	max-height: min(432px, var(--available-height, 100dvh) / var(--scale) - 68px);
 }
 
 /*
@@ -1260,8 +1304,10 @@
 @utility corner-flow {
 	display: flex;
 	gap: 8px;
-	@media (width > 960px) and (height > 700px) {
-		flex-direction: column;
+	/* A column of one wraps into a row. A media query would not know how large the table is drawn. */
+	@media (width > 960px) {
+		flex-flow: column wrap;
+		max-height: clamp(46px, (var(--window-height) - 815px) * 999, 400px);
 	}
 	@media (width <= 960px) {
 		display: grid;
@@ -1341,7 +1387,7 @@
 }
 /* On a wide window the badge comes up in the middle, and goes faster than it came. */
 @utility badge-mat {
-	transform: translateY(var(--drawer-swipe-movement-y, 0px));
+	transform: translateY(calc(var(--drawer-swipe-movement-y, 0px) / var(--scale)));
 	transition:
 		transform 240ms var(--ease-out),
 		opacity 180ms ease;

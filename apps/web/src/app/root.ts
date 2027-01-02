@@ -48,6 +48,8 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
+import { displayCommands, SetScale } from "../display/display"
+import { ScaleChoice, ScaleStep, standardScale } from "../display/settings"
 import { colorNameOf, listed, namesOf, shortNamesOf } from "../lib/wording"
 import { CornerControl } from "./corner"
 import { Flight, flightsOf, isAward } from "./events/flights"
@@ -105,6 +107,8 @@ const UiFields = {
 	gameLogFocused: Schema.Boolean,
 	/** Whether the volume is open to change. */
 	soundOpen: Schema.Boolean,
+	/** Whether the size of the interface is open to change. */
+	scaleOpen: Schema.Boolean,
 	/** The corner control whose name shows. */
 	cornerTip: Schema.Option(CornerControl),
 	/** Whether the final score lies over the table. The player may put it aside to see the board. */
@@ -124,6 +128,7 @@ const initialUi = {
 	gameLogPinned: false,
 	gameLogFocused: false,
 	soundOpen: false,
+	scaleOpen: false,
 	cornerTip: Option.none(),
 	scoreOpen: true,
 } as const
@@ -228,6 +233,10 @@ export const AppModel = Schema.Struct({
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
 	/** How loud this browser plays the sound effects. */
 	sound: SoundSettings,
+	/** How large the player wants the interface. */
+	scale: ScaleChoice,
+	/** The steps the window has room for, smallest first. */
+	fitting: Schema.Array(ScaleStep),
 	/** The way from a finished game to the next: whether its room is there, and what kept this tab out. */
 	nextRoom: Schema.Struct({ ready: Schema.Boolean, problem: Schema.Option(Schema.String) }),
 	/** Whether this tab came from a finished game and waits for its first view of the next room. */
@@ -291,6 +300,8 @@ export const initApp = ({ origin, code }: InitAppInput): AppModel => ({
 	notice: Option.none(),
 	refusals: noRefusals,
 	sound: standardSound,
+	scale: standardScale,
+	fitting: [],
 	nextRoom: noNextRoom,
 	arriving: false,
 	renaming: Option.none(),
@@ -633,6 +644,7 @@ export const appCommands = Layer.mergeAll(
 	sendFrameLayer,
 	copyInviteLayer,
 	audioCommands,
+	displayCommands,
 	showNewsLayer,
 ).pipe(Layer.provideMerge(roomSocketLayer))
 
@@ -646,6 +658,7 @@ export const AppDef = Html.component({
 		origin: Schema.String,
 		code: Schema.Option(RoomCode),
 		sound: SoundSettings,
+		scale: ScaleChoice,
 		/** What Better Auth called the failure of the sign-in that led back here, if one did. */
 		signInError: Schema.Option(Schema.String),
 	}),
@@ -1499,6 +1512,16 @@ export const updateApp = AppDef.update({
 	ReleasedVolume: $ => $.run(...audition($.model.sound)),
 	ToggledMute: ($, { muted }) =>
 		chooseSound($, muted ? { ...$.model.sound, muted } : unmuted($.model.sound)),
+	ToggledScale: ($, { open }) => $.evolve({ scaleOpen: open }),
+	ChoseScale: ($, { choice }) => $.evolve({ scale: choice }).run(SetScale.make({ choice })),
+	FittedScale: ($, { step, fits }) => {
+		const fitting = Array.filter(ScaleStep.literals, other =>
+			other === step ? fits : $.model.fitting.includes(other),
+		)
+
+		// The setting leaves with the last of its choices.
+		return $.evolve({ fitting, scaleOpen: $.model.scaleOpen && fitting.length > 1 })
+	},
 	FailedAccount: ($, { text }) => $.evolve({ notice: Option.some(text) }),
 	CopiedInvite: ($, { copied }) =>
 		// A copy that finishes after the host removed this player must not hide why they left.

@@ -57,6 +57,16 @@ const middleOf = (element: Element) => {
 	return { x: left + width / 2, y: top + height / 2 }
 }
 
+/** A place in the window as the layer `node` flies in measures it, which is drawn to the page's scale. */
+const withinLayer = (node: HTMLElement) => {
+	const scale = Option.match(Option.fromNullishOr(node.parentElement), {
+		onNone: () => 1,
+		onSome: layer => layer.getBoundingClientRect().width / layer.offsetWidth,
+	})
+
+	return ({ x, y }: Pick<Pose, "x" | "y">) => ({ x: x / scale, y: y / scale })
+}
+
 /** How far an element is turned, with everything that holds it. */
 const tiltOf = (element: Element) => {
 	const { a, b } = new DOMMatrixReadOnly(getComputedStyle(element).transform)
@@ -68,11 +78,12 @@ type PoseInput = { readonly spot: Spot; readonly card: FlightCard; readonly node
 
 const poseOf = ({ spot, card, node }: PoseInput): Option.Option<Pose> => {
 	const page = node.ownerDocument
+	const within = withinLayer(node)
 
 	// A plaque is one size everywhere, and lies straight.
 	if (isAward(card))
 		return Option.map(landingOf(page, spot, card), landing => ({
-			...middleOf(landing),
+			...within(middleOf(landing)),
 			scale: 1,
 			tilt: 0,
 		}))
@@ -83,7 +94,7 @@ const poseOf = ({ spot, card, node }: PoseInput): Option.Option<Pose> => {
 		).pipe(
 			// A tile's own zero is its middle.
 			Option.flatMap(tile => Option.fromNullishOr(tile.getScreenCTM())),
-			Option.map(({ e, f }) => ({ x: e, y: f, scale: 0.34, tilt: 0 })),
+			Option.map(({ e, f }) => ({ ...within({ x: e, y: f }), scale: 0.34, tilt: 0 })),
 		)
 
 	// A hand's last card of a kind takes its stack with it, so it leaves from the middle of the hand.
@@ -99,7 +110,7 @@ const poseOf = ({ spot, card, node }: PoseInput): Option.Option<Pose> => {
 		const drawn = find(landing, '[data-slot="card"], i')
 
 		return {
-			...middleOf(place),
+			...within(middleOf(place)),
 			scale: Option.match(drawn, {
 				onNone: () => 1,
 				onSome: ({ offsetWidth }) => offsetWidth / node.offsetWidth,

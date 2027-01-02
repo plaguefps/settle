@@ -7,6 +7,7 @@ import { AppNoDeps } from "../../src/app/application"
 import { Message } from "../../src/app/message"
 import { standardSound } from "../../src/audio/settings"
 import { FlyCard } from "../../src/components/table/flights"
+import { standardScale } from "../../src/display/settings"
 import { code, origin } from "../fixtures/room-fixture"
 
 type App = typeof AppNoDeps
@@ -30,6 +31,7 @@ export const sceneOf = ({ model, steps }: SceneOfInput) =>
 			origin,
 			code: Option.some(code),
 			sound: standardSound,
+			scale: standardScale,
 			signInError: Option.none(),
 		})
 

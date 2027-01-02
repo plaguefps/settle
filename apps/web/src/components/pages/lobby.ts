@@ -242,7 +242,7 @@ export const lobbyPage = ({
 		.attr("aria-label", "Game room")
 		.class(
 			cn(
-				"relative mx-auto flex min-h-dvh max-w-295 flex-col justify-center gap-4 px-6 pt-14 pb-4 phone:justify-start phone:gap-4.5 phone:lobby-inset",
+				"relative mx-auto flex min-h-window max-w-295 flex-col justify-center gap-4 px-6 pt-14 pb-4 phone:justify-start phone:gap-4.5 phone:lobby-inset",
 			),
 		)
 		.children(

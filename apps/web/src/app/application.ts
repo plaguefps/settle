@@ -1,10 +1,11 @@
 import { RoomCode } from "@settle/protocol"
-import { Option, Schema } from "effect"
+import { Array, Option, Schema } from "effect"
 import { Component, Head } from "effect/ui"
 import { HtmlSubscription } from "effect/ui/html"
 import { appTitle, appView } from "../components/layout/app-page"
 import { signInErrorText } from "../components/pages/account"
 import { roomSubscription } from "../connections/room"
+import { fitsQuery, ScaleStep } from "../display/settings"
 import { Message } from "./message"
 import { type AppModel, connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"
 
@@ -42,12 +43,16 @@ export const AppNoDeps = AppDef.make({
 	init: $ => ({
 		...initApp({ origin: $.props.origin, code: $.props.code }),
 		sound: $.props.sound,
+		scale: $.props.scale,
 		notice: Option.map($.props.signInError, signInErrorText),
 	}),
 	update: updateApp,
 	subscriptions: ({ model }) => [
 		roomSubscription(connectionRequest(model)),
 		HtmlSubscription.onMediaQuery(phoneQuery, phone => Message.ResizedWindow({ phone })),
+		...Array.map(ScaleStep.literals, step =>
+			HtmlSubscription.onMediaQuery(fitsQuery(step), fits => Message.FittedScale({ step, fits })),
+		),
 		// The page may have only one table of keys.
 		HtmlSubscription.shortcuts([
 			...(Option.isSome(model.buildKind) || Option.isSome(model.tapped)

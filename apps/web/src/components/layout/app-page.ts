@@ -16,6 +16,7 @@ import { ClockPanel, clocksKey } from "../table/clock"
 import { tableSection } from "../table/table"
 import { cornerButton, cornerIcon, cornerTip } from "./corner-button"
 import { gameLog, gameLogPopover } from "./game-log"
+import { scalePopover } from "./scale"
 import { soundPopover } from "./sound"
 import { statusBanner } from "./status-banner"
 
@@ -56,7 +57,7 @@ type CornerInput = {
 	readonly h: Html.H<Message>
 }
 
-/** The room's own controls: the way out, the sound, and what happened so far. */
+/** The room's own controls: the way out, the sound, how large it all is, and what happened so far. */
 const corner = ({ model, over, h }: CornerInput) => {
 	const tipOn = (control: CornerControl) => Option.contains(model.cornerTip, control)
 
@@ -91,6 +92,18 @@ const corner = ({ model, over, h }: CornerInput) => {
 							),
 					}),
 					soundPopover({ sound: model.sound, open: model.soundOpen, tip: tipOn("sound"), h }),
+					// A window with room for one size has nothing to choose.
+					...(model.fitting.length > 1
+						? [
+								scalePopover({
+									scale: model.scale,
+									fitting: model.fitting,
+									open: model.scaleOpen,
+									tip: tipOn("scale"),
+									h,
+								}),
+							]
+						: []),
 					...screenOf(model).pipe(
 						Option.map(({ table, people }) =>
 							gameLogPopover({

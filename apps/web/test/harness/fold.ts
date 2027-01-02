@@ -30,6 +30,7 @@ export const fold = (start: AppModel, messages: ReadonlyArray<Message>) =>
 				origin: model.origin,
 				code: model.code,
 				sound: model.sound,
+				scale: model.scale,
 				signInError: Option.none(),
 			})
 

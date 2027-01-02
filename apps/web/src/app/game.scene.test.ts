@@ -1070,7 +1070,7 @@ describe("the bank and the pieces left", () => {
 			tab(fakeRoom({ kind: "placing", setup }), seat, s =>
 				s
 					.expect(bank)
-					.toHaveText("lumber19wool19grain19brick19ore19development cards25")
+					.toHaveText("lumber19brick19wool19grain19ore19development cards25")
 					.pipe(showsLeft(15, 5, 4)),
 			)
 

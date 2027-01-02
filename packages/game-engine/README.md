@@ -223,7 +223,7 @@ promotes the outgoing seat's new cards into ready. An action card must be ready,
 and the persistent frame allows only one action card across pre-roll and
 post-roll play.
 
-`buy-development` atomically pays one ore, wool, and grain and takes the first
+`buy-development` atomically pays one wool, grain, and ore and takes the first
 remaining card. An empty deck rejects without payment. All effects use captured
 TurnTokens through attemptTurn.
 

@@ -8,8 +8,8 @@ import wool from "./wool.svg"
 /** Each resource as a picture on a clear ground. */
 export const resourcePictures = {
 	lumber,
+	brick,
 	wool,
 	grain,
-	brick,
 	ore,
 } as const satisfies Record<Resource, string>

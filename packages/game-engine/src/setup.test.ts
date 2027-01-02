@@ -79,7 +79,7 @@ const resourceTerrain = {
 	ore: "mountains",
 } satisfies Record<Resource, string>
 
-const resources: readonly Resource[] = ["lumber", "wool", "grain", "brick", "ore"]
+const resources: readonly Resource[] = ["lumber", "brick", "wool", "grain", "ore"]
 
 const adjacentFaces = (board: Board, vertex: VertexId) =>
 	Array.filterMap(board.hexes, hex =>

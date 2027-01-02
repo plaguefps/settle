@@ -5,9 +5,9 @@ import { Array } from "effect"
 /** One count per resource. */
 export const cardsOf = (count: (resource: Resource) => number): CardVector => ({
 	lumber: count("lumber"),
+	brick: count("brick"),
 	wool: count("wool"),
 	grain: count("grain"),
-	brick: count("brick"),
 	ore: count("ore"),
 })
 

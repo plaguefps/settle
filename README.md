@@ -72,7 +72,7 @@ The others can accept, decline, or counter. **Counter** opens the same mat fille
 
 ## Development cards
 
-Buy a development card during actions for one ore, wool, and grain. Your log names the card; the others only read that you bought one. Your hand always lists your cards, and marks those that wait for your next turn. Other players see only how many you hold. New action cards wait until your next turn; victory points count immediately and cannot be played.
+Buy a development card during actions for one wool, grain, and ore. Your log names the card; the others only read that you bought one. Your hand always lists your cards, and marks those that wait for your next turn. Other players see only how many you hold. New action cards wait until your next turn; victory points count immediately and cannot be played.
 
 Play one ready action card before or after rolling, by pressing it in your hand. Knight moves the robber and steals. Road Building marks the places for two free roads. Year of Plenty and Monopoly ask for resources, and the last one you press plays the card; **Keep the card** or Escape spends nothing. When someone wins, the final score lists every player and says how many of the winner's points were hidden. **See the board** puts it aside.
 

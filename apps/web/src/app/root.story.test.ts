@@ -74,7 +74,7 @@ const logged = (model: AppModel) => {
 }
 
 /** A table of guests and bots, which a log names by colour. */
-const guests = peopleOf({ code: Option.none(), profiles: [], colors: standardColors })
+const guests = peopleOf({ code: Option.none(), profiles: [], bots: [], colors: standardColors })
 
 type NamedCommand = { readonly name: string }
 

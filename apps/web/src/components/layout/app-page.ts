@@ -36,7 +36,7 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 					// What the host is choosing shows before the room has it.
 					settings: shownSettings({ model, room: settings }),
 					bots,
-					people: peopleOf({ code: model.code, profiles, colors }),
+					people: peopleOf({ code: model.code, profiles, colors, bots }),
 				})
 			: Option.none(),
 	)

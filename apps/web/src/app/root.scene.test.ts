@@ -233,7 +233,15 @@ describe("seat removal", () => {
 
 	it("shows a guest which seats are bots, with no control to add one", () => {
 		run(lobbyAs("C", ["A", "B", "C"], ["B"]), s =>
-			s.expect(text("Blue bot")).toExist().expect(css("#add-bot")).toBeAbsent(),
+			s
+				.expect(text("Blue bot"))
+				.toExist()
+				.expect(css('#seat-B [data-slot="avatar"]'))
+				.toExist()
+				.expect(css('#seat-C [data-slot="avatar"]'))
+				.toBeAbsent()
+				.expect(css("#add-bot"))
+				.toBeAbsent(),
 		)
 	})
 
@@ -513,7 +521,8 @@ describe("dead ends", () => {
 	})
 
 	it("marks the bots and the seats whose player is away", () => {
-		const tag = (seat: SeatId) => css(`[aria-label="${colorName(seat)}"] [data-slot="tag"]`)
+		const within = (seat: SeatId, slot: string) =>
+			css(`[aria-label="${colorName(seat)}"] [data-slot="${slot}"]`)
 
 		run(
 			seatedWith({
@@ -527,10 +536,14 @@ describe("dead ends", () => {
 				s
 					.expect(css('[aria-label="You"] [data-slot="tag"]'))
 					.toBeAbsent()
-					.expect(tag("B"))
+					.expect(within("B", "tag"))
 					.toHaveText("Away")
-					.expect(tag("C"))
-					.toHaveText("Bot"),
+					.expect(within("B", "avatar"))
+					.toBeAbsent()
+					.expect(within("C", "tag"))
+					.toHaveText("Bot")
+					.expect(within("C", "avatar"))
+					.toExist(),
 		)
 	})
 

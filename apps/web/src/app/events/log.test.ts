@@ -45,7 +45,7 @@ import {
 const viewers = ["A", "B", "C"] as const
 
 /** A table of guests and bots, which a log names by colour. */
-const guests = peopleOf({ code: Option.none(), profiles: [], colors: standardColors })
+const guests = peopleOf({ code: Option.none(), profiles: [], bots: [], colors: standardColors })
 
 /** Lines as `viewer`, a guest, hears them. */
 const sentences = (viewer: SeatId) => (lines: ReadonlyArray<LogLine>) =>
@@ -751,6 +751,7 @@ describe("names in the log", () => {
 				logNames(viewer)(
 					peopleOf({
 						code: Option.none(),
+						bots: [],
 						colors: standardColors,
 						profiles: [
 							{ seat: "A", name: "Plague", avatar: Option.none(), guest: false },

@@ -9,7 +9,6 @@ import { type AwardCard } from "../../app/events/log"
 import { Message } from "../../app/message"
 import { type Place } from "../../app/table/places"
 import { othersOf, pointsOf, type Screen, type Table } from "../../app/table/screen"
-import { pieceArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
 import { pressable } from "../ui/pressable"
@@ -147,14 +146,24 @@ export const playersOf = ({
 	}))
 }
 
-const nameTag = cva(
-	"relative inline-flex min-h-9.5 items-center gap-2 rounded-xl py-0.5 pr-1.5 pl-2.75 text-18 font-bold shadow-tag transition-colors duration-200 phone:min-h-8 phone:gap-1.5 phone:rounded-lg phone:pr-1 phone:pl-1.75 phone:text-15",
+const chip = cva(
+	"relative grid rounded-xl shadow-tag transition-colors duration-200 phone:rounded-lg",
 	{
 		variants: {
 			active: { true: "bg-ink text-white", false: "bg-paper" },
-			/** On a phone the others sit side by side, each on a tag of the same size, with their name under their picture and points. */
+			/** On a phone the others sit side by side, each on a chip of the same size. */
+			other: { true: "phone:w-full phone:max-w-36", false: "" },
+		},
+	},
+)
+
+const nameLine = cva(
+	"flex min-h-9.5 items-center gap-2 py-0.5 pr-1.5 pl-2.75 text-18 font-bold phone:min-h-8 phone:gap-1.5 phone:pr-1 phone:pl-1.75 phone:text-15",
+	{
+		variants: {
+			/** On a phone the others have their name under their picture and points. */
 			other: {
-				true: "phone:name-under phone:w-full phone:max-w-36 phone:gap-y-1 phone:px-1.5 phone:pt-1.25 phone:pb-1.5",
+				true: "phone:name-under phone:gap-y-1 phone:px-1.5 phone:pt-1.25 phone:pb-1.5",
 				false: "",
 			},
 		},
@@ -162,8 +171,13 @@ const nameTag = cva(
 )
 
 const pointsChip = cva(
-	"grid h-7 min-w-7 place-items-center rounded-lg px-1.5 phone:h-6 phone:min-w-6 phone:justify-self-start phone:rounded-md phone:px-1 font-extrabold tabular-nums",
-	{ variants: { active: { true: "bg-white/15", false: "bg-ink/7" } } },
+	"ml-auto grid h-7 min-w-7 place-items-center rounded-lg px-1.5 phone:h-6 phone:min-w-6 phone:justify-self-start phone:rounded-md phone:px-1 font-extrabold tabular-nums",
+	{
+		variants: {
+			active: { true: "bg-white/15", false: "bg-ink/7" },
+			other: { true: "phone:ml-0", false: "" },
+		},
+	},
 )
 
 /** What the roll just paid a seat, for as long as it takes to read. */
@@ -270,9 +284,8 @@ export const blockAll = ({ screen: { table, blocked }, beside, h }: BlockAllInpu
 	]
 }
 
-/** A player's name in their paint, and their points. It turns dark while the game waits on them. */
-const tag = (h: Html.H<Message>, player: Player, other: boolean) =>
-	h.div.class(nameTag({ active: player.active, other })).children(
+const nameAndPoints = (h: Html.H<Message>, player: Player, other: boolean) =>
+	h.div.class(nameLine({ other })).children(
 		seatMark({ color: player.color, picture: player.picture, over: false, h }),
 		h.h2
 			.class(
@@ -306,7 +319,7 @@ const tag = (h: Html.H<Message>, player: Player, other: boolean) =>
 		),
 		h.span
 			.attr("data-slot", "points")
-			.class(pointsChip({ active: player.active }))
+			.class(pointsChip({ active: player.active, other }))
 			.children(
 				h.span.children(
 					String(player.points),
@@ -315,6 +328,12 @@ const tag = (h: Html.H<Message>, player: Player, other: boolean) =>
 			),
 		...blockToggle(h, player),
 	)
+
+/** A player's name in their paint and their points, over both of their races. It turns dark while the game waits on them. */
+const playerChip = (h: Html.H<Message>, player: Player, other: boolean) =>
+	h.div
+		.class(chip({ active: player.active, other }))
+		.children(nameAndPoints(h, player, other), racesOf({ seat: player, active: player.active, h }))
 
 /** Enough card backs for any hand. `Array.makeBy(0)` still makes one, so a hand takes from these. */
 const slots = Array.makeBy(95, index => index)
@@ -390,36 +409,6 @@ const backs = (h: Html.H<Message>, { cards, development, cardLimit }: Player) =>
 			}),
 		)
 
-/** The pieces a seat builds, as the tray and each place list them. */
-export const pieces = [
-	{ kind: "road", name: "Road", supply: "roads" },
-	{ kind: "settlement", name: "Settlement", supply: "settlements" },
-	{ kind: "city", name: "City", supply: "cities" },
-] as const
-
-/** The pieces a player has yet to build, as they lie in front of them. */
-const spares = (h: Html.H<Message>, { color, supply }: Player) =>
-	h.ul
-		.attr("data-slot", "pieces-left")
-		.attr("aria-label", "Pieces left")
-		.class(cn("mt-1 flex gap-2 tablet:gap-1 phone:mt-0.5 phone:gap-0.5"))
-		.children(
-			...Array.map(pieces, piece => {
-				const left = supply[piece.supply]
-
-				return h.li
-					.key(piece.kind)
-					.class(cn("flex items-center gap-px text-17 font-extrabold tabular-nums phone:text-14"))
-					.children(
-						h.span
-							.class(cn("h-7.25 w-8 phone:h-5 phone:w-5.5", left === 0 && "opacity-35 grayscale"))
-							.children(pieceArt(h, piece.kind, color)),
-						h.span.class(cn(left === 0 && "text-short")).children(String(left)),
-						h.span.class(cn("sr-only")).children(` ${piece.supply}`),
-					)
-			}),
-		)
-
 const seatAt = cva(
 	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-end phone:px-0.75 z-2",
 	{
@@ -453,7 +442,7 @@ type SeatInput = {
 	readonly h: Html.H<Message>
 }
 
-/** Another player's place: their cards, points, spare pieces and awards, all in sight as at a real table. */
+/** Another player's place: their cards, points and awards, all in sight as at a real table. */
 export const seat = ({ player, place, h }: SeatInput) =>
 	h.article
 		.key(player.id)
@@ -468,9 +457,7 @@ export const seat = ({ player, place, h }: SeatInput) =>
 				.class(setting({ place }))
 				.children(
 					backs(h, player),
-					tag(h, player, true),
-					spares(h, player),
-					racesOf({ seat: player, abreast: true, h }),
+					playerChip(h, player, true),
 					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
 				),
 		)
@@ -498,8 +485,7 @@ export const ownSeat = <R = never>({ player, trade, block, h }: OwnSeatInput<R>)
 		)
 		.children(
 			// It says "You", which always fits.
-			tag(h, player, false),
-			racesOf({ seat: player, abreast: false, h }),
+			playerChip(h, player, false),
 			h.div
 				.key("trades")
 				.class(cn("flex items-center gap-2 phone:contents"))

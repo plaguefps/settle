@@ -592,7 +592,7 @@
 		[data-place="north"] & {
 			max-width: min(
 				var(--side) - 111px - var(--beside, 0px),
-				var(--window-width) - 1228px - var(--beside, 0px)
+				var(--window-width) - 960px - var(--beside, 0px)
 			);
 		}
 	}

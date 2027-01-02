@@ -6,7 +6,7 @@ import { dot } from "./styles"
 
 type SeatMarkInput<M> = {
 	readonly color: SeatColor
-	/** Where the player's picture is, if they have one. */
+	/** Where the picture of the player or bot is, if they have one. */
 	readonly picture: Option.Option<string>
 	/** Whether it stands over the name on a phone, large, as in the lobby. */
 	readonly over: boolean

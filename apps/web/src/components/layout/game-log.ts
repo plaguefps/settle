@@ -225,13 +225,13 @@ export const gameLogPopover = ({
 							),
 				}),
 				popover.portal(h.div)?.children(
-					popover.positioner(h.div.class(cn("z-10"))).children(
+					popover.positioner(h.div.class(cn("z-10 in-window-pixels"))).children(
 						popover
 							.popup(
 								h.div.class(
 									cn(
 										paper,
-										"popup mat-width px-3 pt-3.5 pb-3 outline-none phone:px-2",
+										"popup to-scale mat-width px-3 pt-3.5 pb-3 outline-none phone:px-2",
 										// Narrow enough beside the game to leave the board and the offers on it in sight.
 										pinned ? "w-80" : "w-108",
 									),

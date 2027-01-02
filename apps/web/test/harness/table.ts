@@ -9,6 +9,7 @@ import { Message } from "../../src/app/message"
 import { AppModel } from "../../src/app/root"
 import { audioCommands, silentAudioLayer } from "../../src/audio/player"
 import { appView } from "../../src/components/layout/app-page"
+import { displayCommands, recordingDisplayLayer } from "../../src/display/display"
 
 const TableEvents = UiSchema.TaggedEnum({ Attempted: { attempt: TurnAttempt } })
 
@@ -92,6 +93,7 @@ export const playTable = <E>(
 			TestHost.layer(),
 			host,
 			audioCommands.pipe(Layer.provide(silentAudioLayer)),
+			displayCommands.pipe(Layer.provide(recordingDisplayLayer([]))),
 			// The front page asks for the account. A table never shows that page.
 			FetchHttpClient.layer,
 		]),

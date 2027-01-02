@@ -22,6 +22,7 @@ import {
 } from "../../test/fixtures/room-fixture"
 import { fold } from "../../test/harness/fold"
 import { standardSound } from "../audio/settings"
+import { standardScale } from "../display/settings"
 import { AppNoDeps } from "./application"
 import { describeChange, line, lineText, logLimit } from "./events/log"
 import { ShowNews } from "./events/news"
@@ -96,6 +97,7 @@ const story = (start: AppModel, steps: (s: Steps) => void) =>
 				origin,
 				code: Option.some(code),
 				sound: standardSound,
+				scale: standardScale,
 				signInError: Option.none(),
 			}),
 			s => steps(s.given(start)),

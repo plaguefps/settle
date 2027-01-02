@@ -6,6 +6,7 @@ import { fakeRoom, type FakeRoom } from "../../test/fakes/fake-room"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
 import { code, origin } from "../../test/fixtures/room-fixture"
 import { standardSound } from "../audio/settings"
+import { standardScale } from "../display/settings"
 import { AppNoDeps } from "./application"
 import { Message } from "./message"
 import { SendFrame } from "./root"
@@ -22,6 +23,7 @@ const story = (room: FakeRoom, steps: (s: Steps) => void) =>
 				origin,
 				code: Option.some(code),
 				sound: standardSound,
+				scale: standardScale,
 				signInError: Option.none(),
 			}),
 			steps,

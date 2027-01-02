@@ -74,7 +74,7 @@ export const homePage = ({ model, banner, h }: HomeInput) =>
 		.attr("aria-label", "Game room")
 		.class(
 			cn(
-				"grid min-h-dvh home-grid items-center overflow-clip pl-26 laptop:pl-14 phone:content-start phone:px-5.5 phone:pt-9",
+				"grid min-h-window home-grid items-center overflow-clip pl-26 laptop:pl-14 phone:content-start phone:px-5.5 phone:pt-9",
 			),
 		)
 		.children(

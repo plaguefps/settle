@@ -289,7 +289,7 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 		.attr("aria-label", "Game")
 		.class(
 			cn(
-				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:table-inset",
+				"relative grid h-window min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-window phone:table-inset",
 			),
 		)
 		.children(

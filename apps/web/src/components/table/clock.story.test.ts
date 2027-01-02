@@ -8,6 +8,7 @@ import { AppNoDeps } from "../../app/application"
 import { ShowNews } from "../../app/events/news"
 import { Message } from "../../app/message"
 import { standardSound } from "../../audio/settings"
+import { standardScale } from "../../display/settings"
 import { ClockPanel, clocksKey, Countdown, countdownLeft, secondsLeft } from "./clock"
 
 const roll: DecisionClock = {
@@ -144,6 +145,7 @@ describe("clock countdown", () => {
 					origin,
 					code: Option.some(code),
 					sound: standardSound,
+					scale: standardScale,
 					signInError: Option.none(),
 				})
 
@@ -162,6 +164,7 @@ describe("clock countdown", () => {
 					origin,
 					code: Option.some(code),
 					sound: standardSound,
+					scale: standardScale,
 					signInError: Option.none(),
 				})
 

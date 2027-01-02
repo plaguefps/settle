@@ -84,7 +84,7 @@ export const cornerTip = ({ control, label, shown, open, h, view }: TipInput) =>
 		view: tip =>
 			h.div.children(
 				view(tip.trigger),
-				tip.positioner(h.div.class(cn("z-10 bg-transparent"))).children(
+				tip.positioner(h.div.class(cn("z-10 in-window-pixels bg-transparent"))).children(
 					tip
 						.popup(
 							h.div
@@ -93,7 +93,7 @@ export const cornerTip = ({ control, label, shown, open, h, view }: TipInput) =>
 								.attr("aria-hidden", "true")
 								.class(
 									cn(
-										"tip rounded-lg bg-ink px-2.5 py-1 text-16 font-bold whitespace-nowrap text-white tabular-nums",
+										"tip to-scale rounded-lg bg-ink px-2.5 py-1 text-16 font-bold whitespace-nowrap text-white tabular-nums",
 									),
 								),
 						)

@@ -6,6 +6,7 @@ import { TestHost } from "effect/ui/testing"
 import { App } from "../../src/app/application"
 import { type AudioEvent } from "../../src/audio/player"
 import { standardSound } from "../../src/audio/settings"
+import { type ScaleChoice, standardScale } from "../../src/display/settings"
 import { reply, server, type Sent } from "../fakes/fake-server"
 import { fakeSocket, type FakeSocket } from "../fakes/fake-socket"
 import { origin } from "../fixtures/room-fixture"
@@ -28,6 +29,8 @@ export type ScriptedRoom = {
 	readonly focused: ReadonlyArray<string>
 	/** The audio events played and stopped, and the volumes set, by the page, oldest first. */
 	readonly sounds: ReadonlyArray<AudioEvent>
+	/** The sizes of the interface the page set, oldest first. */
+	readonly scales: ReadonlyArray<ScaleChoice>
 }
 
 const scripted = (flush: TestHost.Flush) => {
@@ -35,6 +38,7 @@ const scripted = (flush: TestHost.Flush) => {
 	const replies: Array<Effect.Effect<Response>> = []
 	const focused: Array<string> = []
 	const sounds: Array<AudioEvent> = []
+	const scales: Array<ScaleChoice> = []
 
 	const { sent, fetch } = server(
 		Effect.suspend(() =>
@@ -68,6 +72,7 @@ const scripted = (flush: TestHost.Flush) => {
 		},
 		focused,
 		sounds,
+		scales,
 	})
 
 	const room: ScriptedRoom = {
@@ -82,6 +87,7 @@ const scripted = (flush: TestHost.Flush) => {
 		accounts,
 		focused,
 		sounds,
+		scales,
 	}
 
 	return {
@@ -100,7 +106,7 @@ export const openTab = (
 	code: Option.Option<RoomCode>,
 	signInError = Option.none<string>(),
 	sound = standardSound,
-) => HtmlPlay.make(App, { origin, code, sound, signInError })
+) => HtmlPlay.make(App, { origin, code, sound, scale: standardScale, signInError })
 
 /** The room sends `messages` on `socket`, in order. */
 export const says = (socket: FakeSocket, ...messages: ReadonlyArray<ServerMessage>) =>

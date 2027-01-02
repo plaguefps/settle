@@ -11,6 +11,7 @@ import {
 import { App, codeOf } from "@settle/web/src/app/application"
 import { type AudioEvent } from "@settle/web/src/audio/player"
 import { standardSound } from "@settle/web/src/audio/settings"
+import { standardScale } from "@settle/web/src/display/settings"
 import { namesOf } from "@settle/web/src/lib/wording"
 import site from "@settle/web/src/worker"
 import { fakeSocket, type FakeSocket } from "@settle/web/test/fakes/fake-socket"
@@ -176,6 +177,7 @@ const openTable = Effect.gen(function* () {
 				origin,
 				code: codeOf(path),
 				sound: standardSound,
+				scale: standardScale,
 				signInError: Option.none(),
 			}).pipe(
 				Effect.provide(
@@ -184,6 +186,7 @@ const openTable = Effect.gen(function* () {
 						dial,
 						focused,
 						sounds,
+						scales: [],
 					}),
 				),
 				Scope.provide(scope),

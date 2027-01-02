@@ -8,6 +8,8 @@ import { Toaster } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vite-plus/test"
 import { recordingAudioLayer, type AudioEvent } from "../../src/audio/player"
+import { recordingDisplayLayer } from "../../src/display/display"
+import { type ScaleChoice } from "../../src/display/settings"
 
 const isIdentified = Schema.is(Schema.Struct({ attrs: Schema.Struct({ id: Schema.String }) }))
 
@@ -21,15 +23,17 @@ type BrowserInput = {
 	readonly dial: (url: string) => Socket.WebSocketLike
 	readonly focused: Array<string>
 	readonly sounds: Array<AudioEvent>
+	readonly scales: Array<ScaleChoice>
 }
 
 /** The browser one tab runs in: `focused` gets the id of each rendered element the page focuses. */
-export const browser = ({ fetch, dial, focused, sounds }: BrowserInput) =>
+export const browser = ({ fetch, dial, focused, sounds, scales }: BrowserInput) =>
 	Layer.mergeAll(
 		FetchHttpClient.layer.pipe(Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, fetch))),
 		Clipboard.layer,
 		Toaster.layer,
 		recordingAudioLayer(sounds),
+		recordingDisplayLayer(scales),
 		Layer.succeed(Html.Host, {
 			focus: element => {
 				focused.push(isIdentified(element) ? element.attrs.id : "an element without an id")

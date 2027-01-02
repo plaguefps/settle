@@ -230,7 +230,7 @@ const roadsBelow = (s: Tab) => {
 	return s
 }
 
-const turnControls = /^(Roll dice|End turn|Trade|Road|Settlement|City|Development card)/
+const turnControls = /^(Roll the dice|End turn|Trade|Road|Settlement|City|Development card)/
 
 describe("setup", () => {
 	it("renders this seat's placement and updates after the room accepts it", () => {
@@ -314,7 +314,7 @@ describe("setup", () => {
 					.pipe(seatRoom.answersFocusing(1, RollButton))
 					.expect(text("You placed a Road"))
 					.toExist()
-					.expect(role("button", { name: "Roll dice" }))
+					.expect(role("button", { name: "Roll the dice" }))
 					.toExist()
 					.expect(css("#turn-status"))
 					.toHaveText("Your turn: roll the dice")
@@ -328,7 +328,7 @@ describe("setup", () => {
 					s
 						.expect(ownHand)
 						.toExist()
-						.expect(role("button", { name: "Roll dice" }))
+						.expect(role("button", { name: "Roll the dice" }))
 						.toHaveCount(seat === "A" ? 1 : 0),
 				)
 		})
@@ -351,7 +351,7 @@ describe("turns", () => {
 
 		tab(room, "A", (s, seatRoom) =>
 			s
-				.click(role("button", { name: "Roll dice" }))
+				.click(role("button", { name: "Roll the dice" }))
 				.pipe(seatRoom.answersFocusing(1, ActionPanel))
 				.expect(text("You rolled 4"))
 				.toExist()
@@ -373,7 +373,7 @@ describe("turns", () => {
 
 		tab(room, "B", s =>
 			s
-				.expect(role("button", { name: "Roll dice" }))
+				.expect(role("button", { name: "Roll the dice" }))
 				.toExist()
 				.expect(ownHand)
 				.toHaveText(handText(rolled.B)),
@@ -407,7 +407,7 @@ describe("turns", () => {
 
 		tab(room, "A", (s, seatRoom) =>
 			s
-				.click(role("button", { name: "Roll dice" }))
+				.click(role("button", { name: "Roll the dice" }))
 				.pipe(seatRoom.answers(1))
 				.expect(ownHand)
 				.toHaveText(handText({ ...before, wool: before.wool + 2 })),
@@ -434,7 +434,7 @@ describe("turns", () => {
 
 		tab(room, "A", (s, seatRoom) =>
 			s
-				.click(role("button", { name: "Roll dice" }))
+				.click(role("button", { name: "Roll the dice" }))
 				.pipe(seatRoom.answersFocusing(1, BoardTargets))
 				.expect(css("#turn-status"))
 				.toHaveText("Move the robber")
@@ -1006,7 +1006,7 @@ describe("seven", () => {
 				.toExist()
 				.expect(role("button", { name: "End turn" }))
 				.toExist()
-				.expect(role("button", { name: "Roll dice" }))
+				.expect(role("button", { name: "Roll the dice" }))
 				.toHaveCount(0),
 		)
 	})
@@ -1365,7 +1365,7 @@ describe("development cards", () => {
 		)
 
 		tab(room, "B", (s, seatRoom) =>
-			s.click(role("button", { name: "Roll dice" })).pipe(seatRoom.answers(1)),
+			s.click(role("button", { name: "Roll the dice" })).pipe(seatRoom.answers(1)),
 		)
 
 		watching("A", s =>
@@ -1454,11 +1454,11 @@ describe("development cards", () => {
 					.pipe(seatRoom.answersFocusing(1, BoardTargets))
 					.expect(css("#turn-status"))
 					.toHaveText("Move the robber")
-					.expect(role("button", { name: /^(Roll dice|End turn)$/ }))
+					.expect(role("button", { name: /^(Roll the dice|End turn)$/ }))
 					.toHaveCount(0)
 					.click(place(move.target.hex))
 					.pipe(seatRoom.answersFocusing(2, beforeRoll ? RollButton : ActionPanel))
-					.expect(role("button", { name: beforeRoll ? "Roll dice" : "End turn" }))
+					.expect(role("button", { name: beforeRoll ? "Roll the dice" : "End turn" }))
 					.toExist()
 					.pipe(rolled =>
 						beforeRoll
@@ -1528,7 +1528,7 @@ describe("development cards", () => {
 				.pipe(seatRoom.answersFocusing(1, BoardTargets))
 				.expect(css("#turn-status"))
 				.toHaveText("Place a free road")
-				.expect(role("button", { name: /^(Roll dice|End turn)$/ }))
+				.expect(role("button", { name: /^(Roll the dice|End turn)$/ }))
 				.toHaveCount(0)
 				.click(place(Array.getUnsafe(first.roads, 0).edge))
 				.pipe(seatRoom.answersFocusing(2, BoardTargets))
@@ -1536,7 +1536,7 @@ describe("development cards", () => {
 				.toHaveText("Place a free road")
 				.click(place(Array.getUnsafe(second.roads, 0).edge))
 				.pipe(seatRoom.answersFocusing(3, RollButton))
-				.expect(role("button", { name: "Roll dice" }))
+				.expect(role("button", { name: "Roll the dice" }))
 				.toExist()
 				.pipe(noTargets),
 		)
@@ -1646,7 +1646,7 @@ describe("development cards", () => {
 					.expect(css("#turn-status"))
 					.toHaveText("You won with 10 points")
 					.pipe(noTargets)
-					.expect(role("button", { name: "Roll dice" }))
+					.expect(role("button", { name: "Roll the dice" }))
 					.toBeAbsent()
 					.pipe(noTargets),
 			)

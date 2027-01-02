@@ -94,6 +94,7 @@
 	--text-23: 23px;
 	--text-24: 24px;
 	--text-26: 26px;
+	--text-30: 30px;
 	--text-40: 40px;
 	--text-56: 56px;
 	--text-lead: clamp(21px, 1.9vw, 27px);
@@ -119,6 +120,9 @@
 	--shadow-main: 0 4px 0 #97230f;
 	--shadow-main-down: 0 1px 0 #97230f;
 	--shadow-off: 0 4px 0 #cdb88c;
+	/* The button that rolls has a rim of paper, which sets it off from the board and the cloth. */
+	--shadow-roll: 0 5px 0 #97230f, 0 0 0 4px #fffaf0, 0 9px 0 4px #7a4a1040;
+	--shadow-roll-down: 0 2px 0 #97230f, 0 0 0 4px #fffaf0, 0 6px 0 4px #7a4a1040;
 	--shadow-paper: 0 5px 0 #d9b15a, 10px 14px 0 #7a4a1026;
 	--shadow-mat: 0 6px 0 #d9b15a, 14px 20px 0 #7a4a1026;
 	--shadow-sheet: 0 -4px 0 #d9b15a, 0 -14px 0 #7a4a1026;
@@ -148,7 +152,10 @@
 	--animate-go: go 280ms var(--ease-out) backwards;
 	--animate-throw: throw 480ms var(--ease-out);
 	--animate-throw-late: throw 580ms var(--ease-out);
-	--animate-ready: ready 1.7s ease-in-out infinite;
+	--animate-ready: ready 1.5s infinite;
+	--animate-paint: paint 200ms 420ms ease-out backwards;
+	--animate-word: word 200ms 420ms ease-out backwards;
+	--animate-settle: settle 520ms var(--ease-in-out);
 	--animate-gain: gain 1900ms var(--ease-out) forwards;
 	--animate-think: think 1s ease-in-out infinite;
 	--animate-rise: rise 620ms var(--ease-out) backwards;
@@ -298,24 +305,42 @@
 			transform: rotate(-360deg);
 		}
 	}
-	/* The dice are yours to throw. */
+	/* The dice are yours to throw: they hop where they lie. */
 	@keyframes ready {
 		0%,
-		62%,
+		50%,
 		100% {
 			transform: none;
 		}
-		70% {
-			transform: rotate(-5deg);
+		60% {
+			transform: scale(1.06, 0.9);
+			animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
 		}
-		78% {
-			transform: rotate(5deg);
+		74% {
+			transform: translateY(-0.28em) rotate(-4deg);
+			animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
 		}
-		86% {
-			transform: rotate(-3deg);
+		88% {
+			transform: scale(1.06, 0.92);
 		}
-		94% {
-			transform: rotate(2deg);
+	}
+	/* The dice reach you first, and then the button shows under them, with its words. */
+	@keyframes paint {
+		from {
+			background-color: transparent;
+			box-shadow: none;
+			outline-color: transparent;
+		}
+	}
+	@keyframes word {
+		from {
+			opacity: 0;
+		}
+	}
+	/* On a phone, from the button to the board's corner. */
+	@keyframes settle {
+		from {
+			transform: translate(-57px, 50px) scale(0.9);
 		}
 	}
 	@keyframes gain {
@@ -821,13 +846,31 @@
 	transform: translate(-50%, -50%) translate(var(--x), var(--y));
 	transition: transform 620ms var(--ease-in-out);
 }
-/* Leaves room below for the End turn button, which hangs under the dice so that they stay still when it comes. */
+/* Between the board and your hand, while they are yours to roll. Half the timer's room keeps the button itself in the middle. */
+@utility dice-roll {
+	--x: 32px;
+	--y: calc(50dvh - 189px);
+}
+/* What you rolled is read where you pressed. Then the dice go to your corner. */
+@utility dice-rolled {
+	transition-delay: 500ms;
+}
+/* Leaves room below for the End turn button. */
 @utility dice-mine {
 	--x: calc(50vw - 130px);
 	--y: calc(50dvh - 143px);
 	@media (960px < width <= 1180px) {
 		--x: calc(50vw - 100px);
 		--y: calc(50dvh - 293px);
+	}
+}
+/* Under the dice in your corner. It stands on its own, since they may still be on their way there. */
+@utility end-turn-spot {
+	@media (width > 960px) {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%) translate(var(--x), calc(var(--y) + 65px));
 	}
 }
 /* Under the player beside the board, in the middle of their column, and clear of their place at its tallest. */
@@ -854,6 +897,16 @@
 	font-size: 54px;
 	@media (width <= 960px) {
 		font-size: 36px;
+	}
+}
+/* No dice travel on a phone, so there is nothing to wait for. */
+@utility at-once {
+	animation-delay: 0ms;
+}
+@utility roll-dice-size {
+	font-size: 40px;
+	@media (width <= 960px) {
+		font-size: 32px;
 	}
 }
 @utility home-dice {

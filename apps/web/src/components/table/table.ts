@@ -90,6 +90,9 @@ type MiddleInput<R> = SeenInput & {
 const middle = <R = never>({ screen, mats, covered, hand, h }: MiddleInput<R>) => {
 	const isOver = screen.table.kind === "playing" && !screen.table.running
 
+	const isRolling =
+		screen.table.kind === "playing" && screen.table.view.turn.kind === "awaiting-roll"
+
 	return h.div
 		.class(
 			cn(
@@ -103,7 +106,10 @@ const middle = <R = never>({ screen, mats, covered, hand, h }: MiddleInput<R>) =
 						"grid justify-items-center gap-2.5",
 						covered
 							? "absolute bottom-full left-1/2 z-5 mb-1 w-max -translate-x-1/2"
-							: "mb-3 min-h-10 content-end",
+							: isRolling
+								? // The button that rolls lies here, and a refusal is told over it.
+									"absolute bottom-full left-1/2 mb-20 w-max -translate-x-1/2"
+								: "mb-3 min-h-10 content-end",
 						// On a phone the line stands beside your name, where the buttons are when it has nothing to say.
 						"phone:pointer-events-none phone:absolute phone:inset-x-2.5 phone:top-0 phone:bottom-auto phone:m-0 phone:h-12 phone:w-auto phone:translate-none phone:content-center phone:justify-items-end phone:*:pointer-events-auto",
 					),
@@ -312,7 +318,7 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 						}),
 						h,
 					}),
-			diceSpot({
+			...diceSpot({
 				screen,
 				place: Option.match(active, { onNone: () => "mine", onSome: ({ place }) => place }),
 				clock,
